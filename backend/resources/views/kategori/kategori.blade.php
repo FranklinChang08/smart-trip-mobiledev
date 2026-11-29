@@ -40,11 +40,12 @@
 
             <!-- Opsi Aksi Multi-Selection -->
             <div class="bg-white flex items-center justify-between">
-                <div class="flex items-center space-x-2 text-sm text-textSecondary">
-                    <span class="font-medium text-textPrimary">0</span> data dipilih
+                <div class="flex items-center gap-1.5 text-sm text-textSecondary">
+                    <span class="font-semibold text-textPrimary" id="selected-count">0</span>
+                    <span>data dipilih</span>
                 </div>
-                <button type="button"
-                    class="inline-flex items-center px-3 py-1.5 bg-red-50 text-red-600 text-xs font-semibold rounded-md border border-red-200 hover:bg-red-100 transition">
+                <button type="button" id="bulk-delete-btn" disabled
+                    class="inline-flex items-center px-3 py-1.5 bg-red-50 text-red-600 text-xs font-semibold rounded-lg border border-red-200 hover:bg-red-100 transition disabled:opacity-40 disabled:cursor-not-allowed">
                     <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
@@ -61,7 +62,8 @@
                         <tr
                             class="bg-background border-b border-border text-xs font-semibold text-textSecondary uppercase tracking-wider">
                             <th class="p-4 w-10 text-center">
-                                <input type="checkbox" class="rounded border-border text-primary focus:ring-primary">
+                                <input type="checkbox" id="select-all"
+                                    class="rounded border-border text-primary focus:ring-primary cursor-pointer">
                             </th>
                             <th class="p-4">No</th>
                             <th class="p-4">Nama Kategori</th>
@@ -76,7 +78,8 @@
                         @forelse ($kategoris as $item)
                             <tr class="hover:bg-slate-50 transition">
                                 <td class="p-4 text-center">
-                                    <input type="checkbox" class="rounded border-border text-primary focus:ring-primary"
+                                    <input type="checkbox"
+                                        class="row-checkbox rounded border-border text-primary focus:ring-primary cursor-pointer"
                                         value="{{ $item->id_kategori }}">
                                 </td>
 
@@ -170,4 +173,53 @@
         </div>
 
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const selectAll = document.getElementById('select-all');
+            const rowCheckboxes = document.querySelectorAll('.row-checkbox');
+            const selectedCountEl = document.getElementById('selected-count');
+            const bulkDeleteBtn = document.getElementById('bulk-delete-btn');
+
+            function updateCount() {
+                const checked = document.querySelectorAll('.row-checkbox:checked');
+                const count = checked.length;
+                if (selectedCountEl) {
+                    selectedCountEl.textContent = count;
+                }
+                if (bulkDeleteBtn) {
+                    bulkDeleteBtn.disabled = count === 0;
+                }
+                if (selectAll) {
+                    selectAll.checked = rowCheckboxes.length > 0 && count === rowCheckboxes.length;
+                }
+            }
+
+            if (selectAll) {
+                selectAll.addEventListener('change', function() {
+                    rowCheckboxes.forEach(cb => {
+                        cb.checked = selectAll.checked;
+                    });
+                    updateCount();
+                });
+            }
+
+            rowCheckboxes.forEach(cb => {
+                cb.addEventListener('change', updateCount);
+            });
+
+            if (bulkDeleteBtn) {
+                bulkDeleteBtn.addEventListener('click', function() {
+                    const checked = document.querySelectorAll('.row-checkbox:checked');
+                    if (checked.length === 0) return;
+                    confirmDelete(function() {
+                        if (window.showToast) {
+                            window.showToast('error',
+                                'Fitur hapus massal sedang dalam pengembangan.');
+                        }
+                    }, `${checked.length} data kategori terpilih`);
+                });
+            }
+        });
+    </script>
 @endsection
