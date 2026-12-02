@@ -6,6 +6,7 @@ import 'package:frontend/components/font/manrope_font.dart';
 import 'package:frontend/pages/build_tabs/explore_tabs.dart';
 import 'package:frontend/pages/build_tabs/home_tabs.dart';
 import 'package:frontend/pages/build_tabs/itenary_tabs.dart';
+import 'package:frontend/pages/build_tabs/map_screen.dart';
 import 'package:frontend/pages/create_trip_plan_page.dart';
 import 'package:frontend/pages/build_tabs/profile_tabs.dart';
 import 'package:frontend/core/theme/app_colors.dart';
@@ -371,7 +372,7 @@ class _HomePageState extends State<HomePage> {
               },
             )
           : currentIndex == 3
-          ? const Center(child: Text('Maps'))
+          ? MapScreen()
           : ProfileTabs(
               isGuest: _isGuest,
               onBackToHome: () {
