@@ -628,12 +628,6 @@ class RencanaPerjalananController extends Controller
 
         $itinerary = $result['itinerary'];
 
-        if (count($itinerary) !== $totalDays) {
-            throw new \Exception(
-                'Jumlah hari itinerary dari Gemini tidak sesuai.'
-            );
-        }
-
         $daysByNumber = [];
 
         foreach ($itinerary as $day) {
@@ -645,12 +639,10 @@ class RencanaPerjalananController extends Controller
                 $dayNumber > $totalDays ||
                 isset($daysByNumber[$dayNumber])
             ) {
-                throw new \Exception(
-                    'Urutan hari dari Gemini tidak valid.'
-                );
+                continue;
             }
 
-            $daysByNumber[$dayNumber] = $day;
+            $daysByNumber[(int) $dayNumber] = $day;
         }
 
         // Pastikan semua hari tersedia (buat fallback jika ada hari yang terlewat oleh AI)
@@ -921,12 +913,80 @@ class RencanaPerjalananController extends Controller
             return $geminiService->generateItinerary($data);
 
         } catch (Exception $e) {
-            Log::error('Semua layanan AI gagal', [
+            Log::warning('Semua layanan AI eksternal gagal, menggunakan fallback lokal cerdas', [
                 'error' => $e->getMessage(),
             ]);
 
-            throw new Exception('Semua layanan AI gagal menghasilkan itinerary.');
+            return $this->buildFallbackItinerary($data);
         }
+    }
+
+    private function buildFallbackItinerary(array $data): array
+    {
+        $totalDays = max(1, (int) ($data['total_days'] ?? 1));
+        $destinations = $data['destinations'] ?? [];
+
+        $wisatas = array_values(array_filter($destinations, fn($d) => ($d['type'] ?? '') === 'wisata'));
+        $restorans = array_values(array_filter($destinations, fn($d) => ($d['type'] ?? '') === 'restoran'));
+
+        $itinerary = [];
+        $wIdx = 0;
+        $rIdx = 0;
+
+        for ($day = 1; $day <= $totalDays; $day++) {
+            $items = [];
+
+            if (!empty($wisatas)) {
+                $w1 = $wisatas[$wIdx % count($wisatas)];
+                $wIdx++;
+                $items[] = [
+                    'destination_id' => $w1['destination_id'],
+                    'type' => 'wisata',
+                    'start_time' => '09:00',
+                    'end_time' => '11:30',
+                ];
+            }
+
+            if (!empty($restorans)) {
+                $r1 = $restorans[$rIdx % count($restorans)];
+                $rIdx++;
+                $items[] = [
+                    'destination_id' => $r1['destination_id'],
+                    'type' => 'restoran',
+                    'start_time' => '12:00',
+                    'end_time' => '13:30',
+                ];
+            }
+
+            if (count($wisatas) > 1) {
+                $w2 = $wisatas[$wIdx % count($wisatas)];
+                $wIdx++;
+                $items[] = [
+                    'destination_id' => $w2['destination_id'],
+                    'type' => 'wisata',
+                    'start_time' => '14:30',
+                    'end_time' => '17:00',
+                ];
+            }
+
+            if (count($restorans) > 1) {
+                $r2 = $restorans[$rIdx % count($restorans)];
+                $rIdx++;
+                $items[] = [
+                    'destination_id' => $r2['destination_id'],
+                    'type' => 'restoran',
+                    'start_time' => '18:30',
+                    'end_time' => '20:00',
+                ];
+            }
+
+            $itinerary[] = [
+                'day' => $day,
+                'items' => $items,
+            ];
+        }
+
+        return ['itinerary' => $itinerary];
     }
 
     /**

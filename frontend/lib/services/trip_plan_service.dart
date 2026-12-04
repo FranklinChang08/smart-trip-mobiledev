@@ -261,6 +261,7 @@ class TripPlanService {
   /// Menyimpan rencana perjalanan
   static Future<SavedTripPlan?> saveTripPlan(SavedTripPlan plan, {bool isDraft = false}) async {
     SavedTripPlan? savedResult;
+    final isDraftMode = isDraft || plan.isDraft;
     try {
       final token = await AuthService.getToken();
       final headers = <String, String>{
@@ -274,8 +275,6 @@ class TripPlanService {
       final numericBudget = double.tryParse(
         plan.budget.replaceAll(RegExp(r'[^0-9]'), ''),
       );
-
-      final isDraftMode = isDraft || plan.isDraft;
 
       final body = jsonEncode({
         'nama_rencana': plan.tripName,
@@ -337,6 +336,10 @@ class TripPlanService {
     } catch (e, stackTrace) {
       debugPrint('Sinkronisasi backend rencana perjalanan: $e');
       debugPrint('Stack trace: $stackTrace');
+    }
+
+    if (!isDraftMode && savedResult == null) {
+      return null;
     }
 
     final planToSave = savedResult ?? plan;

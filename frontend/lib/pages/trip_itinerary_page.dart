@@ -68,7 +68,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     }
 
     if (widget.planId != null && widget.planId!.isNotEmpty) {
-      _loadDetails();
+      final hasInitialItems = _days.any((d) => d.itemPerjalanan.isNotEmpty);
+      _loadDetails(showLoader: !hasInitialItems);
     }
 
     _loadLocationsAndDestinations();
@@ -87,8 +88,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     } catch (_) {}
   }
 
-  Future<void> _loadDetails() async {
-    setState(() => _isLoadingDetails = true);
+  Future<void> _loadDetails({bool showLoader = true}) async {
+    if (showLoader) {
+      setState(() => _isLoadingDetails = true);
+    }
 
     try {
       final plan = await TripPlanService.getTripPlanById(widget.planId!);
@@ -319,9 +322,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
               ),
             ),
 
-            // 2 Tombol Aksi Utama: Tambah Destinasi & Dapatkan Rekomendasi (Hanya di mode Draf)
-            if (_isDraft)
-              _buildDayActionButtons(_selectedDayIndex),
+            // Kesiapan Hari & Tombol Aksi Utama 
+            _buildDayActionButtons(_selectedDayIndex),
 
             if (_isGeneratingAi)
               Container(
@@ -417,7 +419,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           ],
         ),
       ),
-      bottomNavigationBar: _isDraft ? _buildDraftBottomBar(context) : null,
+      bottomNavigationBar: _buildDraftBottomBar(context),
     );
   }
 
@@ -452,7 +454,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  _isDraft ? 'DRAF RENCANA PERJALANAN' : 'ITINERARY RESMI SMARTTRIP',
+                  _isDraft ? 'DRAF RENCANA PERJALANAN' : 'REKOMENDASI AI SMARTTRIP',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
@@ -703,7 +705,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                       child: Text(
                         totalDayItems > 0
                             ? '$totalDayItems Destinasi Siap'
-                            : 'Siap Rekomendasi AI',
+                            : (_isDraft ? 'Siap Rekomendasi AI' : 'Belum Ada Destinasi'),
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -778,39 +780,41 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              // Tombol 2: Dapatkan Rekomendasi AI
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _isGeneratingAi ? null : _onGenerateAiRecommendations,
-                  icon: _isGeneratingAi
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation(Colors.white),
-                          ),
-                        )
-                      : const Icon(Icons.auto_awesome, size: 16),
-                  label: Text(
-                    _isGeneratingAi ? 'Menyusun...' : 'Dapatkan Rekomendasi',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
+              if (_isDraft) ...[
+                const SizedBox(width: 10),
+                // Tombol 2: Dapatkan Rekomendasi AI (hanya tampil pada mode Draf)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _isGeneratingAi ? null : _onGenerateAiRecommendations,
+                    icon: _isGeneratingAi
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation(Colors.white),
+                            ),
+                          )
+                        : const Icon(Icons.auto_awesome, size: 16),
+                    label: Text(
+                      _isGeneratingAi ? 'Menyusun...' : 'Dapatkan Rekomendasi',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      elevation: 0,
                     ),
-                    elevation: 0,
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
@@ -1054,33 +1058,6 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
   Widget _buildTimelineForDay(int dayIndex) {
     final items = _getDestinationsForDay(dayIndex);
 
-    // Jika BUKAN draf (Rekomendasi AI Resmi):
-    // Tampilkan langsung timeline daftar destinasi rekomendasi AI secara bersih (tanpa node ubah titik awal/akhir)
-    if (!_isDraft) {
-      if (items.isEmpty) {
-        return _buildEmptyDayState(dayIndex);
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (int i = 0; i < items.length; i++) ...[
-            _buildTimelineCard(items[i], i == items.length - 1),
-            if (i < items.length - 1)
-              _buildTransitConnector(
-                duration:
-                    items[i]['nextTransitDuration'] as String? ?? '15 menit',
-                distance:
-                    items[i]['nextTransitDistance'] as String? ?? '6.5 km',
-                route:
-                    items[i]['nextTransitRoute'] as String? ??
-                    'via Jalur Lintas Batam',
-              ),
-          ],
-        ],
-      );
-    }
-
-    // Jika DRAF:
     // Tampilkan titik awal (dengan tombol ubah), rute transit, destinasi (atau placeholder), dan titik akhir (dengan tombol ubah)
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1431,7 +1408,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Tekan "Dapatkan Rekomendasi" agar AI menyusunkan jadwal secara otomatis, atau tambahkan destinasi pilihan Anda secara mandiri.',
+            _isDraft
+                ? 'Tekan "Dapatkan Rekomendasi" agar AI menyusunkan jadwal secara otomatis, atau tambahkan destinasi pilihan Anda secara mandiri.'
+                : 'Belum ada destinasi untuk hari ini. Tambahkan destinasi pilihan Anda secara mandiri.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,
@@ -1485,26 +1464,28 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _isGeneratingAi ? null : _onGenerateAiRecommendations,
-                  icon: const Icon(Icons.auto_awesome, size: 16),
-                  label: const Text(
-                    'Rekomendasi AI',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+              if (_isDraft) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _isGeneratingAi ? null : _onGenerateAiRecommendations,
+                    icon: const Icon(Icons.auto_awesome, size: 16),
+                    label: const Text(
+                      'Rekomendasi AI',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                     ),
-                    elevation: 0,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      elevation: 0,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
@@ -2537,7 +2518,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           return names.join(' • ');
         }
       } else {
-        return 'Draf perjalanan • Belum ada destinasi ditentukan';
+        return _isDraft
+            ? 'Draf perjalanan • Belum ada destinasi ditentukan'
+            : 'Rekomendasi AI • Belum ada destinasi ditentukan';
       }
     }
 
