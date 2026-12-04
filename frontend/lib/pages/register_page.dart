@@ -9,6 +9,15 @@ import 'package:frontend/pages/login_page.dart';
 import 'package:frontend/services/auth/register_services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in_web/web_only.dart' as google_web;
+
+import 'package:frontend/pages/home_page.dart';
+import 'package:frontend/services/auth_service.dart' as google_auth;
+
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
 
@@ -165,7 +174,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
       setState(() => _isLoading = false);
 
-      String msg = data['message']?.toString() ?? 'Terjadi kesalahan saat pendaftaran.';
+      String msg =
+          data['message']?.toString() ?? 'Terjadi kesalahan saat pendaftaran.';
       if (msg.contains('SQLSTATE') || msg.contains('2002')) {
         msg = 'Gagal terhubung ke database. Pastikan database MySQL (Laragon/XAMPP) sudah dijalankan.';
       }
@@ -190,8 +200,52 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
+  StreamSubscription<GoogleSignInAuthenticationEvent>? _googleAuthSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeGoogleSignIn();
+  }
+
+  Future<void> _initializeGoogleSignIn() async {
+    try {
+      await google_auth.AuthService.initializeGoogleSignIn();
+
+      if (!mounted || !kIsWeb) return;
+
+      _googleAuthSubscription = GoogleSignIn.instance.authenticationEvents
+          .listen(
+            (event) {
+              if (event is GoogleSignInAuthenticationEventSignIn) {
+                final idToken = event.user.authentication.idToken;
+
+                if (idToken == null || idToken.isEmpty) {
+                  _showGoogleError('ID Token Google tidak ditemukan.');
+                  return;
+                }
+
+                _handleGoogleIdToken(idToken);
+              }
+            },
+            onError: (Object error) {
+              debugPrint('Google Register Error: $error');
+              _showGoogleError('Autentikasi Google gagal.');
+            },
+          );
+    } catch (e) {
+      debugPrint('Google Initialization Error: $e');
+
+      if (mounted) {
+        _showGoogleError('Gagal menginisialisasi Google Sign-In.');
+      }
+    }
+  }
+
   @override
   void dispose() {
+    _googleAuthSubscription?.cancel();
+
     nameController.dispose();
     emailController.dispose();
     phoneController.dispose();
@@ -199,6 +253,72 @@ class _RegisterPageState extends State<RegisterPage> {
     confirmPasswordController.dispose();
 
     super.dispose();
+  }
+
+  // Google Sign-In Android
+  Future<void> _handleGoogleRegister() async {
+    if (_isLoading) return;
+
+    setState(() => _isLoading = true);
+
+    final result = await google_auth.AuthService.loginWithGoogle();
+
+    await _completeGoogleRegister(result);
+  }
+
+  // Google Sign-In Web
+  Future<void> _handleGoogleIdToken(String idToken) async {
+    if (_isLoading) return;
+
+    setState(() => _isLoading = true);
+
+    final result = await google_auth.AuthService.loginWithGoogleIdToken(
+      idToken,
+    );
+
+    await _completeGoogleRegister(result);
+  }
+
+  // Proses hasil autentikasi
+  Future<void> _completeGoogleRegister(google_auth.AuthResult result) async {
+    if (!mounted) return;
+
+    setState(() => _isLoading = false);
+
+    if (result.success) {
+      AppNotification.showSuccess(
+        context,
+        title: 'Registrasi Berhasil',
+        message: 'Akun Google berhasil terhubung dengan SmartTrip!',
+      );
+
+      await Future.delayed(const Duration(milliseconds: 700));
+
+      if (!mounted) return;
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const HomePage(isGuest: false)),
+      );
+    } else {
+      AppNotification.showError(
+        context,
+        title: 'Registrasi Google Gagal',
+        message: result.errorMessage ?? 'Silakan coba kembali.',
+      );
+    }
+  }
+
+  void _showGoogleError(String message) {
+    if (!mounted) return;
+
+    setState(() => _isLoading = false);
+
+    AppNotification.showError(
+      context,
+      title: 'Registrasi Google Gagal',
+      message: message,
+    );
   }
 
   @override
@@ -522,11 +642,9 @@ class _RegisterPageState extends State<RegisterPage> {
                     },
                     child: GestureDetector(
                       onTap: () {
-                        Navigator.push(
+                        Navigator.pushReplacement(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => const LoginPage(),
-                          ),
+                          MaterialPageRoute(builder: (_) => const LoginPage()),
                         );
                       },
                       child: ManropeFont(
@@ -567,43 +685,64 @@ class _RegisterPageState extends State<RegisterPage> {
 
               const SizedBox(height: 30),
 
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: OutlinedButton(
-                  onPressed: () {},
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.textPrimary,
-                    side: const BorderSide(color: Colors.white, width: 1.2),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    elevation: 3,
-                    shadowColor: Colors.black26,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SvgPicture.asset(
-                        'assets/google.svg',
-                        width: 16,
-                        height: 16,
-                      ),
-                      const SizedBox(width: 10),
-                      ManropeFont(
-                        'Register With Google',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              _buildGoogleButton(),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGoogleButton() {
+    // Flutter Web
+    if (kIsWeb) {
+      return SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: IgnorePointer(
+            ignoring: _isLoading,
+            child: google_web.renderButton(
+              configuration: google_web.GSIButtonConfiguration(
+                type: google_web.GSIButtonType.standard,
+                theme: google_web.GSIButtonTheme.outline,
+                size: google_web.GSIButtonSize.large,
+                text: google_web.GSIButtonText.signupWith,
+                shape: google_web.GSIButtonShape.pill,
+                logoAlignment: google_web.GSIButtonLogoAlignment.left,
+                minimumWidth: 400,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Android
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: OutlinedButton(
+        onPressed: _isLoading ? null : _handleGoogleRegister,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.textPrimary,
+          backgroundColor: Colors.white,
+          side: const BorderSide(color: AppColors.surface, width: 1.2),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SvgPicture.asset('assets/google.svg', width: 16, height: 16),
+            const SizedBox(width: 10),
+            ManropeFont(
+              'Register With Google',
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+          ],
         ),
       ),
     );

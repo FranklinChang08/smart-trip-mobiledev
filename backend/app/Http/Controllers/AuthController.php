@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Google\Client as GoogleClient;
 
 class AuthController extends Controller
 {
@@ -285,4 +286,89 @@ class AuthController extends Controller
             Storage::disk('public')->path($path)
         );
     }
+    public function googleLogin(Request $request)
+{
+    $validated = $request->validate([
+        'id_token' => 'required|string',
+    ]);
+
+    try {
+        // Inisialisasi Google Client menggunakan Web Client ID
+        $googleClient = new GoogleClient([
+            'client_id' => config('services.google.client_id'),
+        ]);
+
+        // Verifikasi ID Token dari Google
+        $payload = $googleClient->verifyIdToken($validated['id_token']);
+
+        if (!$payload) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Token Google tidak valid atau sudah kedaluwarsa.',
+            ], 401);
+        }
+
+        // Pastikan email Google sudah terverifikasi
+        $emailVerified = filter_var(
+            $payload['email_verified'] ?? false,
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        if (!$emailVerified) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Email Google belum terverifikasi.',
+            ], 403);
+        }
+
+        $googleId = $payload['sub'];
+        $email = $payload['email'];
+
+        // Cari akun berdasarkan Google ID
+        $user = User::where('google_id', $googleId)->first();
+
+        // Jika akun Google belum pernah digunakan
+        if (!$user) {
+
+            // Periksa apakah email sudah digunakan akun lain
+            $existingUser = User::where('email', $email)->first();
+
+            if ($existingUser) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Email sudah terdaftar. Silakan masuk menggunakan metode login sebelumnya.',
+                ], 409);
+            }
+
+            // Buat akun baru
+            $user = User::create([
+                'nama_pengguna' => $payload['name'] ?? 'Pengguna Google',
+                'email' => $email,
+                'google_id' => $googleId,
+                'no_hp' => null,
+                'password' => null,
+                'email_verified_at' => now(),
+                'role' => 'wisatawan',
+            ]);
+        }
+
+        // Buat token autentikasi Sanctum
+        $token = $user->createToken('smarttrip-token')->plainTextToken;
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Login dengan Google berhasil.',
+            'user' => $user,
+            'token' => $token,
+        ]);
+
+    } catch (\Throwable $e) {
+        Log::error('Google Login Error: ' . $e->getMessage());
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Terjadi kesalahan saat memproses login Google.',
+        ], 500);
+    }
+}
 }

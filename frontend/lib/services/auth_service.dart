@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in_web/web_only.dart' as google_web;
 
 class AuthResult {
   final bool success;
@@ -28,6 +30,22 @@ class AuthService {
 
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'auth_user';
+
+  // Web Client ID dari Google Cloud Console
+  static const String _googleWebClientId =
+      '669555711573-5su8n4ig43a7ugrqjgauucbakt99p3fd.apps.googleusercontent.com';
+
+  // Inisialisasi hanya satu kali
+  static final Future<void> _googleSignInInitialization = GoogleSignIn.instance
+      .initialize(
+        clientId: kIsWeb ? _googleWebClientId : null,
+        serverClientId: kIsWeb ? null : _googleWebClientId,
+      );
+
+  // Dipanggil oleh LoginPage
+  static Future<void> initializeGoogleSignIn() async {
+    await _googleSignInInitialization;
+  }
 
   static Future<void> saveToken(String token) async {
     final prefs = await SharedPreferences.getInstance();
@@ -95,11 +113,7 @@ class AuthService {
         if (user != null) {
           await saveUser(user);
         }
-        return AuthResult(
-          success: true,
-          token: token,
-          user: user,
-        );
+        return AuthResult(success: true, token: token, user: user);
       }
 
       String errorMsg = 'Login gagal. Coba lagi.';
@@ -117,8 +131,7 @@ class AuthService {
           errorMsg.contains('SQLSTATE') ||
           errorMsg.contains('Connection refused') ||
           errorMsg.contains('PDOException')) {
-        errorMsg =
-            'Tidak dapat terhubung ke server database. Pastikan database aktif atau coba beberapa saat lagi.';
+        errorMsg = 'Tidak dapat terhubung ke server database. Pastikan database aktif atau coba beberapa saat lagi.';
       }
 
       return AuthResult(success: false, errorMessage: errorMsg);
@@ -131,18 +144,132 @@ class AuthService {
     }
   }
 
+  // Login Google untuk Android
+  static Future<AuthResult> loginWithGoogle() async {
+    try {
+      if (kIsWeb) {
+        return const AuthResult(
+          success: false,
+          errorMessage: 'Gunakan tombol Google Web untuk login.',
+        );
+      }
+
+      await initializeGoogleSignIn();
+
+      final googleSignIn = GoogleSignIn.instance;
+
+      if (!googleSignIn.supportsAuthenticate()) {
+        return const AuthResult(
+          success: false,
+          errorMessage: 'Login Google tidak didukung pada platform ini.',
+        );
+      }
+
+      final account = await googleSignIn.authenticate();
+
+      final idToken = account.authentication.idToken;
+
+      if (idToken == null || idToken.isEmpty) {
+        return const AuthResult(
+          success: false,
+          errorMessage: 'Gagal mendapatkan ID Token Google.',
+        );
+      }
+
+      return await loginWithGoogleIdToken(idToken);
+    } on GoogleSignInException catch (e) {
+      debugPrint('Google Sign-In Error: $e');
+
+      return const AuthResult(
+        success: false,
+        errorMessage: 'Login Google dibatalkan atau gagal.',
+      );
+    } catch (e) {
+      debugPrint('Google Login Error: $e');
+
+      return const AuthResult(
+        success: false,
+        errorMessage: 'Tidak dapat melakukan login Google.',
+      );
+    }
+  }
+
+  // Mengirim ID Token ke Laravel
+  // Digunakan oleh Android dan Web
+  static Future<AuthResult> loginWithGoogleIdToken(String idToken) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl/login/google'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({'id_token': idToken}),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map) {
+        return const AuthResult(
+          success: false,
+          errorMessage: 'Respons server tidak valid.',
+        );
+      }
+
+      final data = Map<String, dynamic>.from(decoded);
+
+      debugPrint('Google API status: ${response.statusCode}');
+      debugPrint('Google API message: ${data['message']}');
+      debugPrint('Google API response keys: ${data.keys.toList()}');
+
+      if (response.statusCode == 200 && data['token'] is String) {
+        final token = data['token'] as String;
+
+        final userData = data['user'];
+        final user = userData is Map
+            ? Map<String, dynamic>.from(userData)
+            : null;
+
+        await saveToken(token);
+
+        if (user != null) {
+          await saveUser(user);
+        }
+
+        return AuthResult(success: true, token: token, user: user);
+      }
+
+      final errorMessage =
+          data['message']?.toString() ??
+          'Login dengan Google gagal. Silakan coba lagi.';
+
+      return AuthResult(success: false, errorMessage: errorMessage);
+    } catch (e) {
+      debugPrint('Google API Error: $e');
+
+      return const AuthResult(
+        success: false,
+        errorMessage: 'Tidak dapat menghubungi server. Periksa koneksi Anda.',
+      );
+    }
+  }
+
   static Future<void> logout() async {
     final token = await getToken();
     if (token != null) {
       try {
-        await http.post(
-          Uri.parse('$_baseUrl/logout'),
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'Authorization': 'Bearer $token',
-          },
-        ).timeout(const Duration(seconds: 10));
+        await http
+            .post(
+              Uri.parse('$_baseUrl/logout'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'Authorization': 'Bearer $token',
+              },
+            )
+            .timeout(const Duration(seconds: 10));
       } catch (_) {}
     }
     await clearToken();
@@ -238,10 +365,7 @@ class AuthService {
             : errors.values.first.toString();
       }
 
-      return {
-        'success': false,
-        'message': errorMsg,
-      };
+      return {'success': false, 'message': errorMsg};
     } catch (e) {
       return {
         'success': false,
@@ -288,14 +412,12 @@ class AuthService {
       request.headers['Accept'] = 'application/json';
 
       request.files.add(
-        http.MultipartFile.fromBytes(
-          'foto_profil',
-          bytes,
-          filename: fileName,
-        ),
+        http.MultipartFile.fromBytes('foto_profil', bytes, filename: fileName),
       );
 
-      final streamed = await request.send().timeout(const Duration(seconds: 25));
+      final streamed = await request.send().timeout(
+        const Duration(seconds: 25),
+      );
       final response = await http.Response.fromStream(streamed);
       final data = jsonDecode(response.body) as Map<String, dynamic>;
 
@@ -312,7 +434,8 @@ class AuthService {
           'success': true,
           'message': data['message'] ?? 'Foto profil berhasil diperbarui.',
           'user': savedUser,
-          'foto_profil_url': data['foto_profil_url'] ?? getAvatarUrl(savedUser['foto_profil']),
+          'foto_profil_url':
+              data['foto_profil_url'] ?? getAvatarUrl(savedUser['foto_profil']),
         };
       }
 
@@ -324,10 +447,7 @@ class AuthService {
             : errors.values.first.toString();
       }
 
-      return {
-        'success': false,
-        'message': errorMsg,
-      };
+      return {'success': false, 'message': errorMsg};
     } catch (e) {
       return {
         'success': false,
@@ -382,10 +502,7 @@ class AuthService {
             : errors.values.first.toString();
       }
 
-      return {
-        'success': false,
-        'message': errorMsg,
-      };
+      return {'success': false, 'message': errorMsg};
     } catch (e) {
       return {
         'success': true,
@@ -395,7 +512,9 @@ class AuthService {
   }
 
   // Lupa kata sandi: kirim OTP ke email
-  static Future<Map<String, dynamic>> sendForgotPasswordOtp(String email) async {
+  static Future<Map<String, dynamic>> sendForgotPasswordOtp(
+    String email,
+  ) async {
     try {
       final response = await http
           .post(
@@ -420,7 +539,8 @@ class AuthService {
 
       return {
         'success': false,
-        'message': data['message'] ?? 'Email tidak ditemukan atau terjadi kesalahan.',
+        'message':
+            data['message'] ?? 'Email tidak ditemukan atau terjadi kesalahan.',
       };
     } catch (e) {
       // Fallback simulasi jika backend offline
@@ -465,15 +585,9 @@ class AuthService {
     } catch (e) {
       // Fallback offline: validasi 6 digit angka
       if (otp.length == 6) {
-        return {
-          'success': true,
-          'message': 'Kode OTP berhasil diverifikasi.',
-        };
+        return {'success': true, 'message': 'Kode OTP berhasil diverifikasi.'};
       }
-      return {
-        'success': false,
-        'message': 'Kode OTP harus 6 digit angka.',
-      };
+      return {'success': false, 'message': 'Kode OTP harus 6 digit angka.'};
     }
   }
 

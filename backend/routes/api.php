@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [RegisterController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login/google', [AuthController::class, 'googleLogin']);
 
 Route::prefix('forgot-password')->group(function () {
     Route::post('/send-otp', [AuthController::class, 'forgotPasswordSendOtp']);
