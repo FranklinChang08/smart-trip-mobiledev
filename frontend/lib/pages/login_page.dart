@@ -11,6 +11,12 @@ import 'home_page.dart';
 import 'profile/change_password_page.dart';
 import 'register_page.dart';
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in_web/web_only.dart' as google_web;
+
 /// Halaman Login
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -31,10 +37,62 @@ class _LoginPageState extends State<LoginPage> {
   String? _emailError;
   String? _passwordError;
 
+  StreamSubscription<GoogleSignInAuthenticationEvent>? _googleAuthSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeGoogleSignIn();
+  }
+
+  Future<void> _initializeGoogleSignIn() async {
+    try {
+      await AuthService.initializeGoogleSignIn();
+
+      // Listener hanya dibutuhkan di Web.
+      if (!mounted || !kIsWeb) return;
+
+      _googleAuthSubscription = GoogleSignIn.instance.authenticationEvents
+          .listen(
+            (event) {
+              debugPrint('Google event diterima: ${event.runtimeType}');
+
+              if (event is GoogleSignInAuthenticationEventSignIn) {
+                final idToken = event.user.authentication.idToken;
+
+                debugPrint(
+                  'ID Token tersedia: ${idToken != null && idToken.isNotEmpty}',
+                );
+
+                if (idToken == null || idToken.isEmpty) {
+                  _showGoogleError('ID Token Google tidak ditemukan.');
+                  return;
+                }
+
+                _handleGoogleIdToken(idToken);
+              }
+            },
+            onError: (Object error) {
+              debugPrint('Google authentication event error: $error');
+              _showGoogleError('Autentikasi Google gagal.');
+            },
+          );
+    } catch (e) {
+      debugPrint('Google Initialization Error: $e');
+
+      if (mounted) {
+        _showGoogleError('Gagal menginisialisasi Google Sign-In.');
+      }
+    }
+  }
+
   @override
   void dispose() {
+    _googleAuthSubscription?.cancel();
+
     _emailController.dispose();
     _passwordController.dispose();
+
     super.dispose();
   }
 
@@ -92,7 +150,8 @@ class _LoginPageState extends State<LoginPage> {
       );
     } else {
       final errorMsg = result.errorMessage ?? 'Login gagal.';
-      final isSystemError = errorMsg.toLowerCase().contains('server') ||
+      final isSystemError =
+          errorMsg.toLowerCase().contains('server') ||
           errorMsg.toLowerCase().contains('database') ||
           errorMsg.toLowerCase().contains('sql') ||
           errorMsg.toLowerCase().contains('koneksi') ||
@@ -120,8 +179,72 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  // Login Google Android
+  Future<void> _handleGoogleLogin() async {
+    if (_isLoading) return;
+
+    setState(() => _isLoading = true);
+
+    final result = await AuthService.loginWithGoogle();
+
+    await _completeGoogleLogin(result);
+  }
+
+  // Login Google Web
+  Future<void> _handleGoogleIdToken(String idToken) async {
+    if (_isLoading) return;
+
+    setState(() => _isLoading = true);
+
+    final result = await AuthService.loginWithGoogleIdToken(idToken);
+
+    await _completeGoogleLogin(result);
+  }
+
+  // Proses hasil login untuk kedua platform
+  Future<void> _completeGoogleLogin(AuthResult result) async {
+    if (!mounted) return;
+
+    setState(() => _isLoading = false);
+
+    if (result.success) {
+      AppNotification.showSuccess(
+        context,
+        title: 'Login Berhasil',
+        message: 'Berhasil masuk menggunakan akun Google!',
+      );
+
+      await Future.delayed(const Duration(milliseconds: 700));
+
+      if (!mounted) return;
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const HomePage(isGuest: false)),
+      );
+    } else {
+      AppNotification.showError(
+        context,
+        title: 'Login Google Gagal',
+        message: result.errorMessage ?? 'Silakan coba kembali.',
+      );
+    }
+  }
+
+  void _showGoogleError(String message) {
+    if (!mounted) return;
+
+    setState(() => _isLoading = false);
+
+    AppNotification.showError(
+      context,
+      title: 'Login Google Gagal',
+      message: message,
+    );
+  }
+
   void _goToRegister() {
-    Navigator.push(
+    Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const RegisterPage()),
     );
@@ -379,10 +502,11 @@ class _LoginPageState extends State<LoginPage> {
         ),
         GestureDetector(
           onTap: () {
-            Navigator.push(
+            Navigator.pushReplacement(
               context,
               MaterialPageRoute(
-                builder: (_) => const ChangePasswordPage(isForgotPassword: true),
+                builder: (_) =>
+                    const ChangePasswordPage(isForgotPassword: true),
               ),
             );
           },
@@ -459,13 +583,55 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Widget _buildGoogleButton() {
+    // Khusus Flutter Web
+    if (kIsWeb) {
+      return Container(
+        width: double.infinity,
+        height: 48,
+
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(30),
+          child: SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: IgnorePointer(
+              ignoring: _isLoading,
+              child: google_web.renderButton(
+                configuration: google_web.GSIButtonConfiguration(
+                  type: google_web.GSIButtonType.standard,
+                  theme: google_web.GSIButtonTheme.outline,
+                  size: google_web.GSIButtonSize.large,
+                  text: google_web.GSIButtonText.signinWith,
+                  shape: google_web.GSIButtonShape.pill,
+                  logoAlignment: google_web.GSIButtonLogoAlignment.left,
+                  minimumWidth: 600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Khusus Android
     return SizedBox(
       width: double.infinity,
       height: 48,
       child: OutlinedButton(
-        onPressed: () {},
+        onPressed: _isLoading
+            ? null
+            : () async {
+                setState(() => _isLoading = true);
+
+                final result = await AuthService.loginWithGoogle();
+
+                if (!mounted) return;
+
+                await _completeGoogleLogin(result);
+              },
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.textPrimary,
+          backgroundColor: Colors.white,
           side: const BorderSide(color: AppColors.surface, width: 1.2),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -478,7 +644,7 @@ class _LoginPageState extends State<LoginPage> {
             const SizedBox(width: 10),
             ManropeFont(
               'Login Dengan Google',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -499,9 +665,7 @@ class _LoginPageState extends State<LoginPage> {
           if (!context.mounted) return;
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(
-              builder: (_) => const HomePage(isGuest: true),
-            ),
+            MaterialPageRoute(builder: (_) => const HomePage(isGuest: true)),
           );
         },
         style: OutlinedButton.styleFrom(
@@ -546,7 +710,7 @@ class _LoginPageState extends State<LoginPage> {
           },
           child: GestureDetector(
             onTap: () {
-              Navigator.push(
+              Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(builder: (_) => const RegisterPage()),
               );

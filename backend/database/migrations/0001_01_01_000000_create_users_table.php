@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id('id_pengguna');
             $table->string('nama_pengguna', 100);
             $table->string('email', 100)->unique();
-            $table->string('no_hp', 15)->unique();
+            $table->string('no_hp', 15)->unique()->nullable();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->enum('role', ['wisatawan', 'admin'])->default('wisatawan');
