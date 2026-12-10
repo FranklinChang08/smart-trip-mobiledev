@@ -584,6 +584,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Widget _buildGoogleButton() {
     // Khusus Flutter Web
+
     if (kIsWeb) {
       return Container(
         width: double.infinity,
@@ -612,7 +613,6 @@ class _LoginPageState extends State<LoginPage> {
         ),
       );
     }
-
     // Khusus Android
     return SizedBox(
       width: double.infinity,

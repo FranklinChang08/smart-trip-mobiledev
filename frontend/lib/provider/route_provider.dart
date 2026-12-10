@@ -2,14 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:frontend/core/utils/app_contains.dart';
 import 'package:frontend/models/route_state.dart';
 import 'package:frontend/provider/location_provider.dart';
 import 'package:frontend/provider/search_provider.dart';
 import 'package:http/http.dart' as http;
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
 import 'package:latlong2/latlong.dart';
 
 class RouteNotifier extends StateNotifier<RouteState> {
@@ -17,6 +16,7 @@ class RouteNotifier extends StateNotifier<RouteState> {
   Timer? _animTimer;
 
   RouteNotifier(this._ref) : super(const RouteState());
+
   Future<void> fetchRoute() async {
     final location = _ref.read(locationProvider).position;
     final destination = _ref.read(selectedPlaceProvider);
@@ -58,6 +58,60 @@ class RouteNotifier extends StateNotifier<RouteState> {
     }
   }
 
+  Future<List<LatLng>> fetchOrderedRoute(List<LatLng> waypoints) async {
+    if (waypoints.length < 2) {
+      clearRoute();
+      return const [];
+    }
+
+    state = state.copyWith(status: NavigationStatus.loading, error: null);
+
+    try {
+      final coordPath = waypoints
+          .map((p) => '${p.longitude},${p.latitude}')
+          .join(';');
+
+      final url =
+          '${AppConstants.osrmBaseUrl}/$coordPath'
+          '?overview=full&geometries=geojson&steps=true';
+
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode != 200) throw Exception('OSRM error');
+
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final routes = json['routes'] as List;
+      if (routes.isEmpty) throw Exception('No route found');
+
+      final route = routes.first as Map<String, dynamic>;
+      final distanceMeters = (route['distance'] as num?)?.toDouble() ?? 0.0;
+      final durationSeconds = (route['duration'] as num?)?.toDouble() ?? 0.0;
+      final coords = (route['geometry']['coordinates'] as List)
+          .map(
+            (c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+          )
+          .toList();
+
+      state = state.copyWith(
+        routePoints: coords,
+        animatedMarkerPos: coords.isNotEmpty ? coords.first : null,
+        status: NavigationStatus.ready,
+        distanceMeters: (route['distance'] as num).toDouble(),
+        durationSeconds: (route['duration'] as num).toDouble(),
+        currentSegmentIndex: 0,
+        error: null,
+      );
+
+      return coords;
+    } catch (_) {
+      state = state.copyWith(
+        routePoints: const [],
+        status: NavigationStatus.idle,
+        error: 'Could not load route. Check connection.',
+      );
+      rethrow;
+    }
+  }
+
   void startNavigation() {
     if (state.routePoints.isEmpty) return;
     _animTimer?.cancel();
@@ -65,7 +119,6 @@ class RouteNotifier extends StateNotifier<RouteState> {
     final points = state.routePoints;
     final totalSteps = AppConstants.markerAnimSteps;
 
-    // Build interpolated path with uniform spacing
     final interpolated = _interpolatePath(points, totalSteps);
     int step = 0;
 
@@ -104,7 +157,6 @@ class RouteNotifier extends StateNotifier<RouteState> {
     state = const RouteState();
   }
 
-  /// Linearly interpolate the polyline into [steps] uniform points
   List<LatLng> _interpolatePath(List<LatLng> points, int steps) {
     final result = <LatLng>[];
     if (points.isEmpty) return result;
@@ -158,10 +210,9 @@ class RouteNotifier extends StateNotifier<RouteState> {
   double _bearing(LatLng from, LatLng to) {
     final lat1 = from.latitude * pi / 180;
     final lat2 = to.latitude * pi / 180;
-    final dlng = (to.latitude - from.latitude) * pi / 360;
+    final dlng = (to.longitude - from.longitude) * pi / 180;
     final x = sin(dlng) * cos(lat2);
-    final y = cos(lat1) * sin(lat2);
-    -sin(lat1) * cos(lat2) * cos(dlng);
+    final y = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dlng);
 
     return (atan2(y, x) * 180 / pi + 360) % 360;
   }
@@ -176,3 +227,15 @@ class RouteNotifier extends StateNotifier<RouteState> {
 final routeProvider = StateNotifierProvider<RouteNotifier, RouteState>(
   (ref) => RouteNotifier(ref),
 );
+
+class OsrmRouteResult {
+  final List<LatLng> points;
+  final double distanceMeters;
+  final double durationSeconds;
+
+  const OsrmRouteResult({
+    required this.points,
+    required this.distanceMeters,
+    required this.durationSeconds,
+  });
+}

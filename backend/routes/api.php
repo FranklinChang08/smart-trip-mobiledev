@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DestinasiController;
 use App\Http\Controllers\ExploreController;
 use App\Http\Controllers\FotoController;
 use App\Http\Controllers\RencanaPerjalananController;
@@ -74,4 +75,5 @@ Route::delete('/rencana-perjalanan/{id}', [RencanaPerjalananController::class, '
 Route::put('/rencana-perjalanan/{id}/hari/{idHari}/lokasi', [RencanaPerjalananController::class, 'updateLokasiHari']);
 Route::post('/rencana-perjalanan/{id}/hari/{idHari}/item', [RencanaPerjalananController::class, 'tambahItemHari']);
 Route::delete('/rencana-perjalanan/item/{idItem}', [RencanaPerjalananController::class, 'hapusItemHari']);
-   
+
+Route::get('/route-suggestions', [DestinasiController::class, 'index']);
