@@ -1,5 +1,9 @@
-<aside
-    class="w-64 bg-white border-r border-border flex flex-col justify-between shrink-0 h-screen sticky top-0 font-manrope">
+<!-- Backdrop Sidebar untuk Layar Kecil / Zoom -->
+<div id="admin-sidebar-backdrop" onclick="closeAdminSidebar()"
+    class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
+
+<aside id="admin-sidebar"
+    class="fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-border flex flex-col justify-between shrink-0 h-screen overflow-y-auto font-manrope transform -translate-x-full transition-transform duration-200 lg:sticky lg:top-0 lg:translate-x-0">
     <div>
         <!-- Bagian atas sidebar -->
         <div class="h-20 px-6 flex items-center gap-3 border-b border-[#F3F4F6]">
@@ -77,7 +81,7 @@
                 class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors {{ request()->routeIs('admin.kategori*') ? 'bg-primary text-white shadow-sm shadow-primary/30' : 'text-textSecondary hover:bg-[#F3F4F6] hover:text-textPrimary' }} ">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                    class="lucide lucide-layout-dashboard preview-icon">
+                    class="w-5 h-5 shrink-0 lucide lucide-layout-dashboard preview-icon">
                     <rect width="7" height="9" x="3" y="3" rx="1" />
                     <rect width="7" height="5" x="14" y="3" rx="1" />
                     <rect width="7" height="9" x="14" y="12" rx="1" />
@@ -90,7 +94,7 @@
                 class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors {{ request()->routeIs('admin.fasilitas*') ? 'bg-primary text-white shadow-sm shadow-primary/30' : 'text-textSecondary hover:bg-[#F3F4F6] hover:text-textPrimary' }} ">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                    class="lucide lucide-house-cog preview-icon">
+                    class="w-5 h-5 shrink-0 lucide lucide-house-cog preview-icon">
                     <path
                         d="M10.584 21H5a2 2 0 01-2-2v-9a2 2 0 01.709-1.527l7-6a2 2 0 012.582 0l7 6A2 2 0 0121 10.001v.583" />
                     <path d="M14 12H10a1 1 0 00-1 1v8" />
@@ -111,7 +115,7 @@
                 class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors {{ request()->routeIs('admin.kecamatan*') ? 'bg-primary text-white shadow-sm shadow-primary/30' : 'text-textSecondary hover:bg-[#F3F4F6] hover:text-textPrimary' }} ">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
                     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                    stroke-linejoin="round" class="lucide lucide-building-complex-plus preview-icon">
+                    stroke-linejoin="round" class="w-5 h-5 shrink-0 lucide lucide-building-complex-plus preview-icon">
                     <path d="M10 12h4" />
                     <path d="M10 21v-3a2 2 0 013.05-1.702" />
                     <path d="M10 8h4" />
@@ -189,6 +193,29 @@
 </div>
 
 <script>
+    function toggleAdminSidebar() {
+        const sidebar = document.getElementById('admin-sidebar');
+        const backdrop = document.getElementById('admin-sidebar-backdrop');
+        if (!sidebar || !backdrop) return;
+
+        const isHidden = sidebar.classList.contains('-translate-x-full');
+        if (isHidden) {
+            sidebar.classList.remove('-translate-x-full');
+            backdrop.classList.remove('hidden');
+        } else {
+            closeAdminSidebar();
+        }
+    }
+
+    function closeAdminSidebar() {
+        const sidebar = document.getElementById('admin-sidebar');
+        const backdrop = document.getElementById('admin-sidebar-backdrop');
+        if (!sidebar || !backdrop) return;
+
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+    }
+
     function openLogoutModal() {
         const modal = document.getElementById('logout-modal');
         const content = document.getElementById('logout-modal-content');

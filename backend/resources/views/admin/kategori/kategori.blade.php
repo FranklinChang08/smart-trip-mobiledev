@@ -26,7 +26,7 @@
 
             <!-- Tombol Tambah Tempat kategori -->
             <a href="{{ route('admin.kategori.create') }}"
-                class="w-full md:w-auto inline-flex items-center justify-center px-4 py-2 bg-primary text-white text-sm font-semibold rounded-lg hover:opacity-95 transition shadow-sm">
+                class="w-full md:w-auto inline-flex items-center justify-center px-4 py-2 bg-primary text-white text-sm font-semibold rounded-lg hover:opacity-95 transition shadow-sm whitespace-nowrap shrink-0">
                 <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                 </svg>
@@ -59,13 +59,13 @@
                 <table class="w-full text-left border-collapse">
                     <thead>
                         <tr
-                            class="bg-background border-b border-border text-xs font-semibold text-textSecondary uppercase tracking-wider">
+                            class="bg-background border-b border-border text-xs font-semibold text-textSecondary uppercase tracking-wider whitespace-nowrap">
                             <th class="p-4 w-10 text-center">
                                 <input type="checkbox" id="select-all"
                                     class="rounded border-border text-primary focus:ring-primary cursor-pointer">
                             </th>
                             <th class="p-4">No</th>
-                            <th class="p-4">Nama Kategori</th>
+                            <th class="p-4 min-w-[160px]">Nama Kategori</th>
                             <th class="p-4 text-center">Tipe Kategori</th>
                             <th class="p-4 text-center">Total Wisata</th>
                             <th class="p-4 text-center">Total Restoran</th>

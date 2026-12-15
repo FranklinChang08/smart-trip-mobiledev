@@ -31,6 +31,15 @@ class AuthService {
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'auth_user';
 
+  static final ValueNotifier<String?> profilePhotoNotifier =
+      ValueNotifier<String?>(null);
+
+  static void _syncPhotoNotifier(Map<String, dynamic>? user) {
+    final raw = user?['foto_profil_url'] ?? user?['foto_profil'];
+    final url = getAvatarUrl(raw);
+    profilePhotoNotifier.value = url.isNotEmpty ? url : null;
+  }
+
   // Web Client ID dari Google Cloud Console
   static const String _googleWebClientId =
       '669555711573-5su8n4ig43a7ugrqjgauucbakt99p3fd.apps.googleusercontent.com';
@@ -65,6 +74,7 @@ class AuthService {
   static Future<void> saveUser(Map<String, dynamic> user) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_userKey, jsonEncode(user));
+    _syncPhotoNotifier(user);
   }
 
   static Future<Map<String, dynamic>?> getSavedUser() async {
@@ -72,7 +82,9 @@ class AuthService {
     final userStr = prefs.getString(_userKey);
     if (userStr != null && userStr.isNotEmpty) {
       try {
-        return jsonDecode(userStr) as Map<String, dynamic>;
+        final user = jsonDecode(userStr) as Map<String, dynamic>;
+        _syncPhotoNotifier(user);
+        return user;
       } catch (_) {}
     }
     return null;
@@ -81,6 +93,7 @@ class AuthService {
   static Future<void> clearUser() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_userKey);
+    profilePhotoNotifier.value = null;
   }
 
   static Future<bool> isLoggedIn() async {

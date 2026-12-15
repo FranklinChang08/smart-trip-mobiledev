@@ -56,11 +56,11 @@ class _LoadingPageState extends State<LoadingPage>
                       alignment: Alignment.center,
                       children: [
                         Container(
-                          width: 150,
-                          height: 150,
+                          width: 125,
+                          height: 125,
                           decoration: BoxDecoration(
+                            shape: BoxShape.circle,
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(100),
                             boxShadow: [
                               BoxShadow(
                                 color: AppColors.primary.withAlpha(50),
@@ -68,21 +68,21 @@ class _LoadingPageState extends State<LoadingPage>
                                 blurRadius: 10,
                               ),
                             ],
-                            image: const DecorationImage(
-                              image: AssetImage('assets/icon_apps.png'),
+                          ),
+                          padding: const EdgeInsets.all(18),
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/images/logo_smarttrip.png',
                               fit: BoxFit.contain,
-                              alignment: Alignment.topCenter,
                             ),
                           ),
                         ),
 
                         Positioned(
                           bottom: -15,
-                          left: 0,
-                          right: 0,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
+                              horizontal: 14,
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
@@ -98,7 +98,7 @@ class _LoadingPageState extends State<LoadingPage>
                               ],
                             ),
                             child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
                               spacing: 12,
                               children: [
                                 Container(

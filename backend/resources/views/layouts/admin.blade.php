@@ -27,7 +27,7 @@
         @include('components.topbar')
 
         <!-- Main Body -->
-        <main class="p-8 flex-1">
+        <main class="p-4 sm:p-6 lg:p-8 flex-1 min-w-0">
             @yield('content')
         </main>
     </div>

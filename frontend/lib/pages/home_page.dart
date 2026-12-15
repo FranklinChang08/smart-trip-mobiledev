@@ -74,10 +74,17 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _checkAuthStatus() async {
     final loggedIn = await AuthService.isLoggedIn();
+    final isGuest = widget.isGuest || !loggedIn;
     if (mounted) {
       setState(() {
-        _isGuest = widget.isGuest || !loggedIn;
+        _isGuest = isGuest;
       });
+    }
+    if (!isGuest) {
+      await AuthService.getSavedUser();
+      await AuthService.getProfile();
+    } else {
+      AuthService.profilePhotoNotifier.value = null;
     }
   }
 
@@ -218,37 +225,64 @@ class _HomePageState extends State<HomePage> {
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            Container(
-                              width: 45,
-                              height: 45,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: _isGuest
-                                    ? const Color(0xFFF1F5F9)
-                                    : null,
-                                border: _isGuest
-                                    ? Border.all(
-                                        color: const Color(0xFFE2E8F0),
-                                        width: 1.5,
-                                      )
-                                    : null,
-                                image: _isGuest
-                                    ? null
-                                    : const DecorationImage(
-                                        image: AssetImage(
-                                          'assets/images/profile.jpg',
+                            ValueListenableBuilder<String?>(
+                              valueListenable: AuthService.profilePhotoNotifier,
+                              builder: (context, photoUrl, _) {
+                                final hasPhoto =
+                                    !_isGuest &&
+                                    photoUrl != null &&
+                                    photoUrl.isNotEmpty;
+                                return Container(
+                                  width: 45,
+                                  height: 45,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _isGuest
+                                        ? const Color(0xFFF1F5F9)
+                                        : Colors.white,
+                                    border: _isGuest
+                                        ? Border.all(
+                                            color: const Color(0xFFE2E8F0),
+                                            width: 1.5,
+                                          )
+                                        : null,
+                                  ),
+                                  child: _isGuest
+                                      ? const Icon(
+                                          Icons.person_outline,
+                                          color: AppColors.textSecondary,
+                                          size: 24,
+                                        )
+                                      : ClipOval(
+                                          child: hasPhoto
+                                              ? Image.network(
+                                                  photoUrl,
+                                                  width: 45,
+                                                  height: 45,
+                                                  fit: BoxFit.cover,
+                                                  alignment:
+                                                      Alignment.topCenter,
+                                                  errorBuilder: (_, _, _) =>
+                                                      Image.asset(
+                                                        'assets/images/profile.jpg',
+                                                        width: 45,
+                                                        height: 45,
+                                                        fit: BoxFit.cover,
+                                                        alignment:
+                                                            Alignment.topCenter,
+                                                      ),
+                                                )
+                                              : Image.asset(
+                                                  'assets/images/profile.jpg',
+                                                  width: 45,
+                                                  height: 45,
+                                                  fit: BoxFit.cover,
+                                                  alignment:
+                                                      Alignment.topCenter,
+                                                ),
                                         ),
-                                        fit: BoxFit.cover,
-                                        alignment: Alignment.topCenter,
-                                      ),
-                              ),
-                              child: _isGuest
-                                  ? const Icon(
-                                      Icons.person_outline,
-                                      color: AppColors.textSecondary,
-                                      size: 24,
-                                    )
-                                  : null,
+                                );
+                              },
                             ),
                             if (!_isGuest)
                               Positioned(

@@ -10,10 +10,10 @@
     <div class="max-w-7xl mx-auto space-y-6">
 
         <!-- Page Header -->
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
             <h1 class="text-2xl font-bold text-textPrimary tracking-tight">Data Destinasi Wisata</h1>
             <span
-                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-[#235D52] border border-teal-200">
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-[#235D52] border border-teal-200 whitespace-nowrap">
                 {{ $wisatas->total() }} Wisata Terdaftar
             </span>
         </div>
@@ -36,7 +36,7 @@
 
             <!-- Tombol Tambah Tempat Wisata -->
             <a href="{{ route('admin.wisata.create') }}"
-                class="w-full md:w-auto inline-flex items-center justify-center px-4 py-2 bg-primary text-white text-sm font-semibold rounded-lg hover:opacity-95 transition shadow-sm">
+                class="w-full md:w-auto inline-flex items-center justify-center px-4 py-2 bg-primary text-white text-sm font-semibold rounded-lg hover:opacity-95 transition shadow-sm whitespace-nowrap shrink-0">
                 <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                 </svg>
@@ -69,15 +69,15 @@
                 <table class="w-full text-left border-collapse">
                     <thead>
                         <tr
-                            class="bg-background border-b border-border text-xs font-semibold text-textSecondary uppercase tracking-wider">
+                            class="bg-background border-b border-border text-xs font-semibold text-textSecondary uppercase tracking-wider whitespace-nowrap">
                             <th class="p-4 w-10 text-center">
                                 <input type="checkbox" id="select-all"
                                     class="rounded border-border text-primary focus:ring-primary cursor-pointer">
                             </th>
                             <th class="p-4">No</th>
                             <th class="p-4">Foto</th>
-                            <th class="p-4">Nama &amp; Lokasi Tempat</th>
-                            <th class="p-4">Kategori</th>
+                            <th class="p-4 min-w-[220px]">Nama &amp; Lokasi Tempat</th>
+                            <th class="p-4 min-w-[140px]">Kategori</th>
                             <th class="p-4">Jam Operasional</th>
                             <th class="p-4">Harga Tiket</th>
                             <th class="p-4">Longitude, Latitude</th>
