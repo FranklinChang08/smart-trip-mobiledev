@@ -163,6 +163,95 @@
                 });
             }
         });
+
+        window.initBulkDelete = function (destroyUrlTemplate, entityLabel) {
+            const selectAll = document.getElementById('select-all');
+            const rowCheckboxes = document.querySelectorAll('.row-checkbox');
+            const selectedCountEl = document.getElementById('selected-count');
+            const bulkDeleteBtn = document.getElementById('bulk-delete-btn');
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+            function updateCount() {
+                const checked = document.querySelectorAll('.row-checkbox:checked');
+                const count = checked.length;
+                if (selectedCountEl) selectedCountEl.textContent = count;
+                if (bulkDeleteBtn) bulkDeleteBtn.disabled = count === 0;
+                if (selectAll) {
+                    selectAll.checked = rowCheckboxes.length > 0 && count === rowCheckboxes.length;
+                }
+            }
+
+            if (selectAll) {
+                selectAll.addEventListener('change', function () {
+                    rowCheckboxes.forEach(cb => { cb.checked = selectAll.checked; });
+                    updateCount();
+                });
+            }
+
+            rowCheckboxes.forEach(cb => {
+                cb.addEventListener('change', updateCount);
+            });
+
+            if (bulkDeleteBtn) {
+                bulkDeleteBtn.addEventListener('click', function () {
+                    const checked = Array.from(document.querySelectorAll('.row-checkbox:checked'));
+                    const ids = checked.map(cb => cb.value).filter(Boolean);
+                    if (ids.length === 0) return;
+
+                    confirmDelete(async function () {
+                        const originalHtml = bulkDeleteBtn.innerHTML;
+                        bulkDeleteBtn.disabled = true;
+                        bulkDeleteBtn.textContent = 'Menghapus...';
+
+                        let successCount = 0;
+                        let failCount = 0;
+
+                        for (const id of ids) {
+                            const url = destroyUrlTemplate.replace('__ID__', encodeURIComponent(id));
+                            try {
+                                const res = await fetch(url, {
+                                    method: 'DELETE',
+                                    headers: {
+                                        'X-CSRF-TOKEN': csrfToken,
+                                        'X-Requested-With': 'XMLHttpRequest',
+                                    },
+                                });
+                                if (res.ok) {
+                                    const html = await res.text();
+                                    if (html.includes('rgba(220, 38, 38, 0.25)')) {
+                                        failCount++;
+                                    } else {
+                                        successCount++;
+                                    }
+                                } else {
+                                    failCount++;
+                                }
+                            } catch (_) {
+                                failCount++;
+                            }
+                        }
+
+                        if (successCount > 0) {
+                            const msg = failCount > 0
+                                ? `${successCount} ${entityLabel} berhasil dihapus, ${failCount} gagal dihapus.`
+                                : `${successCount} ${entityLabel} berhasil dihapus.`;
+                            sessionStorage.setItem('smarttrip_pending_toast', JSON.stringify({
+                                type: failCount > 0 ? 'warning' : 'success',
+                                message: msg,
+                            }));
+                            window.location.reload();
+                            return;
+                        }
+
+                        bulkDeleteBtn.innerHTML = originalHtml;
+                        updateCount();
+                        if (window.showToast) {
+                            window.showToast('error', `Gagal menghapus ${entityLabel} terpilih.`);
+                        }
+                    }, `${ids.length} ${entityLabel} terpilih`);
+                });
+            }
+        };
     })();
 </script>
 

@@ -101,6 +101,7 @@ class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
           message: res['message'] ?? 'Foto profil berhasil disimpan.',
         );
       } else {
+        setState(() => _localPhotoBytes = null);
         AppNotification.showError(
           context,
           title: 'Gagal Mengunggah',
@@ -109,7 +110,10 @@ class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _isUploadingPhoto = false);
+      setState(() {
+        _isUploadingPhoto = false;
+        _localPhotoBytes = null;
+      });
       AppNotification.showError(
         context,
         title: 'Kesalahan',

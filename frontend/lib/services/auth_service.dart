@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:frontend/services/api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -21,12 +22,7 @@ class AuthResult {
 }
 
 class AuthService {
-  static String get _baseUrl {
-    if (kIsWeb) return 'http://127.0.0.1:8000/api';
-    return defaultTargetPlatform == TargetPlatform.android
-        ? 'http://10.0.2.2:8000/api'
-        : 'http://127.0.0.1:8000/api';
-  }
+  static String get _baseUrl => ApiService.baseUrl;
 
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'auth_user';

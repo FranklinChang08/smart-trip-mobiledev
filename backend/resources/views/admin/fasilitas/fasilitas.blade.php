@@ -147,49 +147,8 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            const selectAll = document.getElementById('select-all');
-            const rowCheckboxes = document.querySelectorAll('.row-checkbox');
-            const selectedCountEl = document.getElementById('selected-count');
-            const bulkDeleteBtn = document.getElementById('bulk-delete-btn');
-
-            function updateCount() {
-                const checked = document.querySelectorAll('.row-checkbox:checked');
-                const count = checked.length;
-                if (selectedCountEl) {
-                    selectedCountEl.textContent = count;
-                }
-                if (bulkDeleteBtn) {
-                    bulkDeleteBtn.disabled = count === 0;
-                }
-                if (selectAll) {
-                    selectAll.checked = rowCheckboxes.length > 0 && count === rowCheckboxes.length;
-                }
-            }
-
-            if (selectAll) {
-                selectAll.addEventListener('change', function() {
-                    rowCheckboxes.forEach(cb => {
-                        cb.checked = selectAll.checked;
-                    });
-                    updateCount();
-                });
-            }
-
-            rowCheckboxes.forEach(cb => {
-                cb.addEventListener('change', updateCount);
-            });
-
-            if (bulkDeleteBtn) {
-                bulkDeleteBtn.addEventListener('click', function() {
-                    const checked = document.querySelectorAll('.row-checkbox:checked');
-                    if (checked.length === 0) return;
-                    confirmDelete(function() {
-                        if (window.showToast) {
-                            window.showToast('error',
-                                'Fitur hapus massal sedang dalam pengembangan.');
-                        }
-                    }, `${checked.length} data fasilitas terpilih`);
-                });
+            if (window.initBulkDelete) {
+                window.initBulkDelete(@json(route('admin.fasilitas.destroy', ['fasilitas' => '__ID__'])), 'data fasilitas');
             }
         });
     </script>

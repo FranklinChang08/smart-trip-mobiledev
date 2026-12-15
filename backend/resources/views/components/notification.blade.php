@@ -100,6 +100,17 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
+        const pendingRaw = sessionStorage.getItem('smarttrip_pending_toast');
+        if (pendingRaw) {
+            sessionStorage.removeItem('smarttrip_pending_toast');
+            try {
+                const pending = JSON.parse(pendingRaw);
+                if (pending && pending.message && window.showToast) {
+                    window.showToast(pending.type || 'success', pending.message, pending.title);
+                }
+            } catch (_) {}
+        }
+
         const toasts = document.querySelectorAll('.toast-item');
         toasts.forEach(toast => {
             showToastElement(toast);
