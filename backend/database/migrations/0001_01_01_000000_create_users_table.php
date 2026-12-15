@@ -17,6 +17,7 @@ return new class extends Migration
             $table->string('email', 100)->unique();
             $table->string('no_hp', 15)->unique()->nullable();
             $table->timestamp('email_verified_at')->nullable();
+            $table->string('google_id')->nullable();
             $table->string('password');
             $table->enum('role', ['wisatawan', 'admin'])->default('wisatawan');
             $table->rememberToken();
