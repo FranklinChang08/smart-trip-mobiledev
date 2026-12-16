@@ -1,66 +1,75 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
 class ApiService {
   // ==========================================
-  // BASE URL
+  // BASE URL (UBAH DI SATU TEMPAT INI SAJA)
   // ==========================================
+  static String get baseUrl {
+    if (kIsWeb) {
+      return 'http://127.0.0.1:8000/api';
+    } else if (Platform.isAndroid) {
+      // Gunakan 10.0.2.2 untuk Android Emulator, atau ganti ke IP LAN laptop jika pakai HP fisik
+      return 'http://10.0.2.2:8000/api';
+    } else {
+      return 'http://127.0.0.1:8000/api';
+    }
+  }
 
-  // Android Emulator.
-  static const String _baseUrl = 'http://127.0.0.1:8000/api';
-
-  // Getter untuk mengakses base URL dari service lain.
-  static String get baseUrl => _baseUrl;
+  static String get storageBaseUrl =>
+      baseUrl.replaceFirst(RegExp(r'/api$'), '');
 
   // ==========================================
-  // API ENDPOINTS
+  // API ENDPOINTS (SESUAI ExploreController)
   // ==========================================
-
   static const String wisataEndpoint = '/wisata';
   static const String kategoriEndpoint = '/kategori-list';
   static const String restoranEndpoint = '/restoran';
-  static const String hotelEndpoint = '/hotel';
+  static const String titikLokasiEndpoint = '/titik-lokasi';
 
   // ==========================================
   // URL BUILDER
   // ==========================================
-
-  // Membentuk URL endpoint API.
   static String endpoint(String path) {
     final normalizedPath = path.startsWith('/') ? path.substring(1) : path;
-
     return '$baseUrl/$normalizedPath';
   }
 
-  // URL wisata.
   static String get wisataUrl => endpoint(wisataEndpoint);
-
-  // URL kategori.
   static String get kategoriUrl => endpoint(kategoriEndpoint);
-
-  // URL restoran.
   static String get restoranUrl => endpoint(restoranEndpoint);
+  static String get titikLokasiUrl => endpoint(titikLokasiEndpoint);
 
-  // URL hotel.
-  static String get hotelUrl => endpoint(hotelEndpoint);
+  static String detailWisataUrl(dynamic id) => endpoint('$wisataEndpoint/$id');
+  static String detailRestoranUrl(dynamic id) =>
+      endpoint('$restoranEndpoint/$id');
+  static String detailTitikLokasiUrl(dynamic id) =>
+      endpoint('$titikLokasiEndpoint/$id');
 
-  // URL foto wisata.
-  static String fotoWisataUrl(dynamic path) {
-    final cleanPath = path.toString().replaceFirst(RegExp(r'^/+'), '');
-
-    return '$_baseUrl/wisata/foto/$cleanPath';
+  static String _resolveMedia(String folder, dynamic path) {
+    if (path == null || path.toString().trim().isEmpty) {
+      return '$storageBaseUrl/storage/placeholder.jpg';
+    }
+    final str = path.toString().trim();
+    if (str.startsWith('http://') || str.startsWith('https://')) return str;
+    final cleanPath = str.replaceFirst(RegExp(r'^/+'), '');
+    return '$baseUrl/$folder/foto/$cleanPath';
   }
 
-  static String fotoRestoranUrl(dynamic path) {
-    final cleanPath = path.toString().replaceFirst(RegExp(r'^/+'), '');
-
-    return '$_baseUrl/restoran/foto/$cleanPath';
-  }
+  static String fotoWisataUrl(dynamic path) => _resolveMedia('wisata', path);
+  static String fotoRestoranUrl(dynamic path) =>
+      _resolveMedia('restoran', path);
+  static String fotoPenginapanUrl(dynamic path) =>
+      _resolveMedia('penginapan', path);
+  static String fotoTransportasiUrl(dynamic path) =>
+      _resolveMedia('transportasi', path);
 
   // ==========================================
   // DEFAULT HEADERS
   // ==========================================
-
   static Map<String, String> get headers => {'Accept': 'application/json'};
 
-  // Header untuk request yang membutuhkan token autentikasi.
   static Map<String, String> authHeaders(String token) => {
     'Accept': 'application/json',
     'Authorization': 'Bearer $token',
