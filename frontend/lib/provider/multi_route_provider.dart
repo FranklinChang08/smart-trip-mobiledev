@@ -37,6 +37,43 @@ class MultiRouteNotifier extends StateNotifier<MultiRouteState> {
     _activeDestIndex = role == WaypointRole.destination ? destIndex : null;
   }
 
+  /// Mengatur rute langsung dari lokasi GPS user (A) ke 1 destinasi dari halaman detail (1)
+  Future<void> setDirectRouteToDestination({
+    required PlaceModel destination,
+    LatLng? userPosition,
+  }) async {
+    _idCounter = 2;
+    _activeRole = WaypointRole.destination;
+    _activeDestIndex = 0;
+
+    final originEntry = userPosition != null
+        ? WaypointEntry(
+            id: 'origin',
+            role: WaypointRole.origin,
+            place: PlaceModel(
+              shortName: 'Lokasi Saya',
+              displayName: 'Lokasi Saya Saat Ini',
+              latLng: userPosition,
+              type: 'current_location',
+            ),
+          )
+        : const WaypointEntry(id: 'origin', role: WaypointRole.origin);
+
+    final destEntry = WaypointEntry(
+      id: 'dest_1',
+      role: WaypointRole.destination,
+      place: destination,
+    );
+
+    state = MultiRouteState(origin: originEntry, destinations: [destEntry]);
+
+    if (userPosition != null) {
+      await recalculateRoute(showValidationMessageIfIncomplete: false);
+    } else {
+      _ref.read(routeProvider.notifier).clearRoute();
+    }
+  }
+
   LatLng? _tryParseLatLng(String raw) {
     final parts = raw.split(',');
     if (parts.length != 2) return null;

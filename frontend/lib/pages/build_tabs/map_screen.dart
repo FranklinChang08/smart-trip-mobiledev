@@ -31,6 +31,31 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   void _onMapReady() {
     setState(() => _mapReady = true);
 
+    final multiState = ref.read(multiRouteProvider);
+    final routePoints = <LatLng>[
+      ...multiState.polylinePoints,
+      ...multiState.orderedValidWaypoints
+          .map((w) => w.latLng)
+          .whereType<LatLng>(),
+    ];
+
+    if (routePoints.length == 1) {
+      _initialCentered = true;
+      ref.read(mapControllerProvider).moveSmooth(routePoints.first, zoom: 15.5);
+      return;
+    } else if (routePoints.length > 1) {
+      _initialCentered = true;
+      ref
+          .read(mapControllerProvider)
+          .fitCamera(
+            CameraFit.coordinates(
+              coordinates: routePoints,
+              padding: const EdgeInsets.fromLTRB(56, 110, 56, 250),
+            ),
+          );
+      return;
+    }
+
     final pos = ref.read(locationProvider).position;
     if (pos != null && !_initialCentered) {
       _initialCentered = true;
@@ -145,8 +170,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         : route.routePoints;
     final validStopCount = multiState.destinations
         .where((d) => d.hasValidLocation)
-        .length
-        .clamp(1, 5);
+        .length;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
@@ -232,22 +256,41 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             ],
           ),
 
-          // Bilah Pencarian Atas
+          // Bilah Pencarian Atas + Tombol Back jika dibuka via Navigator.push
           Positioned(
             top: MediaQuery.of(context).padding.top + 12,
             left: 16,
             right: 16,
-            child: const SearchBarWidget(),
+            child: Row(
+              children: [
+                if (Navigator.of(context).canPop()) ...[
+                  Material(
+                    elevation: 3,
+                    shape: const CircleBorder(),
+                    color: Colors.white,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.black87,
+                      ),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                const Expanded(child: SearchBarWidget()),
+              ],
+            ),
           ),
 
-          // Kontrol Peta (posisi naik otomatis saat kartu rute aktif)
+          // Kontrol Peta
           Positioned(
             right: 16,
-            bottom: hasMultiRoute ? bottomPadding + 265 : bottomPadding + 84,
+            bottom: hasMultiRoute ? bottomPadding + 245 : bottomPadding + 84,
             child: const MapControls(),
           ),
 
-          // Tombol Multi Destination (tampil saat belum ada rute multi-titik aktif)
+          // Tombol Multi Destination
           if (!hasMultiRoute)
             Positioned(
               left: 16,
@@ -303,7 +346,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               ),
             ),
 
-          // Kartu Ringkasan Total & Rincian Per Segmen (A -> 1, 1 -> 2, ... -> 5)
+          // Kartu Ringkasan Total & Rincian Per Segmen (Scrollable jika > 5 baris)
           if (hasMultiRoute)
             Positioned(
               left: 16,
@@ -378,7 +421,7 @@ class _RouteSummaryBottomCard extends StatefulWidget {
 }
 
 class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
-  static const int _maxVisibleRows = 3;
+  static const int _maxVisibleRows = 5;
   static const double _singleRowHeight = 28.0;
   static const double _rowSpacing = 8.0;
 
@@ -394,15 +437,14 @@ class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
   Color _badgeColor(String badge) {
     if (badge == 'A') return MarkerStyleSpec.forOrigin().color;
     final numIdx = (int.tryParse(badge) ?? 1) - 1;
-    // Siklus warna aman untuk 7+ destinasi tanpa RangeError
     const palette = [
-      Color(0xFF2563EB), // 1 - Biru
-      Color(0xFF7C3AED), // 2 - Ungu
-      Color(0xFFEA580C), // 3 - Oranye
-      Color(0xFFDB2777), // 4 - Magenta
-      Color(0xFFEAB308), // 5 - Kuning
-      Color(0xFF0D9488), // 6 - Teal
-      Color(0xFF4F46E5), // 7 - Indigo
+      Color(0xFF2563EB),
+      Color(0xFF7C3AED),
+      Color(0xFFEA580C),
+      Color(0xFFDB2777),
+      Color(0xFFEAB308),
+      Color(0xFF0D9488),
+      Color(0xFF4F46E5),
     ];
     return palette[numIdx.abs() % palette.length];
   }
@@ -410,7 +452,6 @@ class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
   @override
   Widget build(BuildContext context) {
     final isScrollable = widget.legs.length > _maxVisibleRows;
-    // Tinggi pas 5 baris (5 * 28 + 4 * 8 = 172 px); di bawah 5 baris mengikuti tinggi konten
     const double maxFiveRowsHeight =
         (_singleRowHeight * _maxVisibleRows) +
         (_rowSpacing * (_maxVisibleRows - 1));
@@ -432,7 +473,6 @@ class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Baris Total Estimasi Waktu & Jarak
           Row(
             children: [
               Expanded(
@@ -501,8 +541,6 @@ class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
               ),
             ],
           ),
-
-          // Daftar Rincian Per Segmen (Scroll otomatis jika > 5 baris)
           if (_isExpanded && widget.legs.isNotEmpty) ...[
             const Divider(height: 18, color: Color(0xFFEEEEEE)),
             ConstrainedBox(
@@ -612,35 +650,6 @@ class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
   }
 }
 
-class _MiniStopBadge extends StatelessWidget {
-  final String text;
-  final Color color;
-
-  const _MiniStopBadge({required this.text, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final isYellow = text == '5';
-    return Container(
-      constraints: const BoxConstraints(minWidth: 21, minHeight: 21),
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(11),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: text.length > 1 ? 9.5 : 10.5,
-          fontWeight: FontWeight.w900,
-          color: isYellow ? const Color(0xFF111827) : Colors.white,
-        ),
-      ),
-    );
-  }
-}
-
 class _MetricBadge extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -692,6 +701,35 @@ class _MetricBadge extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _MiniStopBadge extends StatelessWidget {
+  final String text;
+  final Color color;
+
+  const _MiniStopBadge({required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final isYellow = text == '5';
+    return Container(
+      constraints: const BoxConstraints(minWidth: 21, minHeight: 21),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: text.length > 1 ? 9.5 : 10.5,
+          fontWeight: FontWeight.w900,
+          color: isYellow ? const Color(0xFF111827) : Colors.white,
+        ),
+      ),
     );
   }
 }
