@@ -9,8 +9,8 @@ import 'package:latlong2/latlong.dart';
 
 final multiRouteProvider =
     StateNotifierProvider<MultiRouteNotifier, MultiRouteState>((ref) {
-  return MultiRouteNotifier(ref);
-});
+      return MultiRouteNotifier(ref);
+    });
 
 class MultiRouteNotifier extends StateNotifier<MultiRouteState> {
   final Ref _ref;
@@ -23,14 +23,14 @@ class MultiRouteNotifier extends StateNotifier<MultiRouteState> {
   int? get activeDestIndex => _activeDestIndex;
 
   MultiRouteNotifier(this._ref)
-      : super(
-          const MultiRouteState(
-            origin: WaypointEntry(id: 'origin', role: WaypointRole.origin),
-            destinations: [
-              WaypointEntry(id: 'dest_1', role: WaypointRole.destination),
-            ],
-          ),
-        );
+    : super(
+        const MultiRouteState(
+          origin: WaypointEntry(id: 'origin', role: WaypointRole.origin),
+          destinations: [
+            WaypointEntry(id: 'dest_1', role: WaypointRole.destination),
+          ],
+        ),
+      );
 
   void setActiveTarget({required WaypointRole role, int? destIndex}) {
     _activeRole = role;
@@ -202,7 +202,11 @@ class MultiRouteNotifier extends StateNotifier<MultiRouteState> {
     final list = [...state.destinations];
     if (oldIndex < 0 || oldIndex >= list.length) return;
 
-    final targetIndex = newIndex.clamp(0, list.length - 1);
+    int targetIndex = newIndex;
+    if (targetIndex > oldIndex) {
+      targetIndex -= 1;
+    }
+    targetIndex = targetIndex.clamp(0, list.length - 1);
     if (targetIndex == oldIndex) return;
 
     final moved = list.removeAt(oldIndex);
@@ -254,12 +258,26 @@ class MultiRouteNotifier extends StateNotifier<MultiRouteState> {
       return;
     }
 
-    final validDestinations = state.destinations
-        .where((d) => d.hasValidLocation)
-        .map((d) => d.latLng!)
-        .toList();
+    final validEntries = <({String badge, String name, LatLng coords})>[
+      (
+        badge: 'A',
+        name: state.origin.place?.shortName ?? 'Lokasi Awal',
+        coords: state.origin.latLng!,
+      ),
+    ];
 
-    if (validDestinations.isEmpty) {
+    for (int i = 0; i < state.destinations.length; i++) {
+      final dest = state.destinations[i];
+      if (dest.hasValidLocation) {
+        validEntries.add((
+          badge: '${i + 1}',
+          name: dest.place?.shortName ?? 'Tujuan ${i + 1}',
+          coords: dest.latLng!,
+        ));
+      }
+    }
+
+    if (validEntries.length < 2) {
       _ref.read(routeProvider.notifier).clearRoute();
       if (showValidationMessageIfIncomplete) {
         state = state.copyWith(
@@ -275,17 +293,40 @@ class MultiRouteNotifier extends StateNotifier<MultiRouteState> {
     state = state.copyWith(isCalculatingRoute: true, clearRouteError: true);
 
     try {
-      final orderedCoords = <LatLng>[
-        state.origin.latLng!,
-        ...validDestinations,
-      ];
+      final orderedCoords = validEntries.map((e) => e.coords).toList();
 
-      final fullPolyline = await _ref
+      final routeResult = await _ref
           .read(routeProvider.notifier)
           .fetchOrderedRoute(orderedCoords);
 
+      final legSummaries = <RouteLegSummary>[];
+      for (
+        int i = 0;
+        i < routeResult.legs.length && i + 1 < validEntries.length;
+        i++
+      ) {
+        final from = validEntries[i];
+        final to = validEntries[i + 1];
+        final metric = routeResult.legs[i];
+
+        legSummaries.add(
+          RouteLegSummary(
+            legIndex: i,
+            fromBadge: from.badge,
+            fromName: from.name,
+            toBadge: to.badge,
+            toName: to.name,
+            distanceMeters: metric.distanceMeters,
+            durationSeconds: metric.durationSeconds,
+          ),
+        );
+      }
+
       state = state.copyWith(
-        polylinePoints: fullPolyline,
+        polylinePoints: routeResult.points,
+        totalDistanceMeters: routeResult.distanceMeters,
+        totalDurationSeconds: routeResult.durationSeconds,
+        legs: legSummaries,
         isCalculatingRoute: false,
         clearRouteError: true,
       );
@@ -306,8 +347,10 @@ class MultiRouteNotifier extends StateNotifier<MultiRouteState> {
         destIndex >= 0 &&
         destIndex < state.destinations.length) {
       final updated = [...state.destinations];
-      updated[destIndex] =
-          updated[destIndex].copyWith(isLoading: loading, clearError: true);
+      updated[destIndex] = updated[destIndex].copyWith(
+        isLoading: loading,
+        clearError: true,
+      );
       state = state.copyWith(destinations: updated);
     }
   }
@@ -321,8 +364,10 @@ class MultiRouteNotifier extends StateNotifier<MultiRouteState> {
         destIndex >= 0 &&
         destIndex < state.destinations.length) {
       final updated = [...state.destinations];
-      updated[destIndex] =
-          updated[destIndex].copyWith(isLoading: false, errorMessage: message);
+      updated[destIndex] = updated[destIndex].copyWith(
+        isLoading: false,
+        errorMessage: message,
+      );
       state = state.copyWith(destinations: updated);
     }
   }
