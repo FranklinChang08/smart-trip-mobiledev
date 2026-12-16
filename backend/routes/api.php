@@ -61,6 +61,12 @@ Route::prefix('restoran')->name('restoran.')->group(function () {
     Route::get('/foto/{path}', [FotoController::class, 'showFotoRestoran'])->where('path', '.*');
 });
 
+Route::prefix('penginapan')->name('penginapan.')->group(function () {
+    Route::get('/', [ExploreController::class, 'indexPenginapan']);
+    Route::get('/{id}', [ExploreController::class, 'showPenginapan']);
+    Route::get('/foto/{path}', [FotoController::class, 'showFotoPenginapan'])->where('path', '.*');
+});
+
 Route::get('/kategori-list', [ExploreController::class, 'showKategori']);
 Route::get('/titik-lokasi', [ExploreController::class, 'getTitikLokasi']);
 Route::get('/titik-lokasi/{id}', [ExploreController::class, 'showTitikLokasi']);
