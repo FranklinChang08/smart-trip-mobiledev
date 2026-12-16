@@ -267,4 +267,58 @@ class ExploreController extends Controller
             'message' => 'Lokasi tidak ditemukan.',
         ], 404);
     }
+
+    public function indexPenginapan(Request $request)
+    {
+        $query = Penginapan::with(['kecamatan', 'fotoDestinasis', 'kategoris']);
+
+        if ($request->filled('keyword')) {
+            $keyword = $request->query('keyword');
+            $query->where(function ($q) use ($keyword) {
+                $q->where('nama_penginapan', 'like', "%{$keyword}%")
+                    ->orWhere('alamat_detail_penginapan', 'like', "%{$keyword}%")
+                    ->orWhere('type_penginapan', 'like', "%{$keyword}%");
+            });
+        }
+
+        if ($request->filled('id_kecamatan')) {
+            $query->where('id_kecamatan', $request->query('id_kecamatan'));
+        }
+
+        if ($request->filled('kategori')) {
+            $kategori = $request->query('kategori');
+            $query->whereHas('kategoris', function ($q) use ($kategori) {
+                $q->where('nama_kategori', $kategori);
+            });
+        }
+
+        $penginapan = $query->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $penginapan,
+        ]);
+    }
+
+    public function showPenginapan($id)
+    {
+        $penginapan = Penginapan::with([
+            'kecamatan',
+            'fotoDestinasis',
+            'kategoris',
+            'fasilitas',
+        ])->find($id);
+
+        if (!$penginapan) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data penginapan tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $penginapan,
+        ]);
+    }
 }

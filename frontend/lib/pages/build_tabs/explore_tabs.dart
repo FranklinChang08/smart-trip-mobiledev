@@ -9,6 +9,8 @@ import 'package:frontend/core/theme/app_colors.dart';
 import 'package:frontend/pages/build_tabs/detail_destination_tabs.dart';
 import 'package:frontend/services/api_service.dart';
 
+typedef DestinationItem = Map<String, dynamic>;
+
 class ExploreTabs extends StatefulWidget {
   final String initialKeyword;
   final String initialFilter;
@@ -35,11 +37,12 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
   final String _apiUrl = ApiService.wisataUrl;
   final String _restoranApiUrl = ApiService.restoranUrl;
+  final String _penginapanApiUrl = ApiService.penginapanUrl;
 
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
-  List<Map<String, dynamic>> _destinations = [];
+  List<DestinationItem> _destinations = [];
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -54,7 +57,7 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
   int get _totalPages => (_filteredDestinations.length / _itemsPerPage).ceil();
 
-  List<Map<String, dynamic>> get _paginatedDestinations {
+  List<DestinationItem> get _paginatedDestinations {
     final destinations = _filteredDestinations;
 
     if (destinations.isEmpty) {
@@ -90,17 +93,17 @@ class _ExploreTabsState extends State<ExploreTabs> {
     throw const FormatException('Format response API tidak sesuai.');
   }
 
-  List<Map<String, dynamic>> _extractRelation(dynamic raw) {
-    final result = <Map<String, dynamic>>[];
+  List<DestinationItem> _extractRelation(dynamic raw) {
+    final result = <DestinationItem>[];
 
     if (raw is List) {
       for (final item in raw) {
         if (item is Map) {
-          result.add(Map<String, dynamic>.from(item));
+          result.add(DestinationItem.from(item));
         }
       }
     } else if (raw is Map) {
-      result.add(Map<String, dynamic>.from(raw));
+      result.add(DestinationItem.from(raw));
     }
 
     return result;
@@ -126,17 +129,15 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
   // =========================================================
   // NORMALISASI DATA
-  // Menyamakan format wisata dan restoran.
+  // Menyamakan format wisata, restoran, dan penginapan.
   // =========================================================
 
-  Map<String, dynamic> _normalizeDestination(
-    Map<String, dynamic> item,
-    String jenis,
-  ) {
+  DestinationItem _normalizeDestination(DestinationItem item, String jenis) {
     final isWisata = jenis == 'wisata';
+    final isRestoran = jenis == 'restoran';
+    final isHotel = jenis == 'hotel';
 
     final categories = _extractRelation(item['kategoris']);
-
     final photos = _extractRelation(item['foto_destinasis']);
 
     final firstPhoto = photos.isNotEmpty ? photos.first : null;
@@ -147,39 +148,53 @@ class _ExploreTabsState extends State<ExploreTabs> {
     if (linkFoto != null && linkFoto.toString().trim().isNotEmpty) {
       if (isWisata) {
         imageUrl = ApiService.fotoWisataUrl(linkFoto);
-      } else {
+      } else if (isRestoran) {
         imageUrl = ApiService.fotoRestoranUrl(linkFoto);
+      } else if (isHotel) {
+        imageUrl = ApiService.fotoPenginapanUrl(linkFoto);
       }
     }
 
     final title = _firstNonEmpty([
-      item[isWisata ? 'nama_wisata' : 'nama_restoran'],
+      if (isWisata) item['nama_wisata'],
+      if (isRestoran) item['nama_restoran'],
+      if (isHotel) item['nama_penginapan'],
       item['nama'],
     ]);
 
     final location = _firstNonEmpty([
-      item[isWisata ? 'alamat_detail_wisata' : 'alamat_detail_restoran'],
+      if (isWisata) item['alamat_detail_wisata'],
+      if (isRestoran) item['alamat_detail_restoran'],
+      if (isHotel) item['alamat_detail_penginapan'],
       item['alamat'],
     ]);
 
     final id = _firstNonEmpty([
-      item[isWisata ? 'id_wisata' : 'id_restoran'],
+      if (isWisata) item['id_wisata'],
+      if (isRestoran) item['id_restoran'],
+      if (isHotel) item['id_penginapan'],
       item['id'],
     ]);
+
+    final fallbackTag = isHotel
+        ? _firstNonEmpty([item['type_penginapan']], fallback: 'Hotel')
+        : (isWisata ? 'Wisata' : 'Restoran');
 
     final categoryName = categories.isNotEmpty
         ? _firstNonEmpty([
             categories.first['nama_kategori'],
             categories.first['nama'],
-          ], fallback: isWisata ? 'Wisata' : 'Restoran')
-        : (isWisata ? 'Wisata' : 'Restoran');
+          ], fallback: fallbackTag)
+        : fallbackTag;
 
     final rawPrice = isWisata
         ? (item['harga_tiket_masuk'] ?? item['harga_tiket'] ?? item['harga'])
-        : (item['harga_makan_per_orang'] ??
+        : isRestoran
+        ? (item['harga_makan_per_orang'] ??
               item['harga_rata_rata'] ??
               item['harga_per_orang'] ??
-              item['harga']);
+              item['harga'])
+        : (item['harga_penginapan'] ?? item['harga']);
 
     return {
       // Data asli dari API tetap dipertahankan.
@@ -206,10 +221,7 @@ class _ExploreTabsState extends State<ExploreTabs> {
   // FETCH DATA API
   // =========================================================
 
-  Future<List<Map<String, dynamic>>> _fetchFromApi(
-    String url,
-    String jenis,
-  ) async {
+  Future<List<DestinationItem>> _fetchFromApi(String url, String jenis) async {
     final response = await http.get(
       Uri.parse(url),
       headers: {'Accept': 'application/json'},
@@ -225,11 +237,9 @@ class _ExploreTabsState extends State<ExploreTabs> {
     final items = _extractItems(response.body);
 
     return items
-        .whereType<Map>()
-        .map(
-          (item) =>
-              _normalizeDestination(Map<String, dynamic>.from(item), jenis),
-        )
+        .whereType()
+        .map((raw) => DestinationItem.from(raw))
+        .map((item) => _normalizeDestination(item, jenis))
         .toList();
   }
 
@@ -242,17 +252,19 @@ class _ExploreTabsState extends State<ExploreTabs> {
     }
 
     try {
-      // Ambil wisata dan restoran secara bersamaan.
+      // Ambil wisata, restoran, dan penginapan secara bersamaan.
       final responses = await Future.wait([
         _fetchFromApi(_apiUrl, 'wisata'),
         _fetchFromApi(_restoranApiUrl, 'restoran'),
+        _fetchFromApi(_penginapanApiUrl, 'hotel'),
       ]);
 
       final wisata = responses[0];
       final restoran = responses[1];
+      final penginapan = responses[2];
 
-      // Gabungkan keduanya ke dalam satu daftar.
-      final destinations = [...wisata, ...restoran];
+      // Gabungkan ketiganya ke dalam satu daftar.
+      final destinations = [...wisata, ...restoran, ...penginapan];
 
       if (!mounted) return;
 
@@ -263,6 +275,7 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
       debugPrint('Jumlah wisata: ${wisata.length}');
       debugPrint('Jumlah restoran: ${restoran.length}');
+      debugPrint('Jumlah penginapan: ${penginapan.length}');
       debugPrint('Total destinasi: ${destinations.length}');
     } catch (e, stackTrace) {
       if (!mounted) return;
@@ -281,11 +294,12 @@ class _ExploreTabsState extends State<ExploreTabs> {
       }
     }
   }
+
   // =========================================================
   // FILTER KATEGORI
   // =========================================================
 
-  bool _matchesDestinationCategory(Map<String, dynamic> destination) {
+  bool _matchesDestinationCategory(DestinationItem destination) {
     if (_selectedCategories.isEmpty) {
       return true;
     }
@@ -323,7 +337,7 @@ class _ExploreTabsState extends State<ExploreTabs> {
   // SEARCH, FILTER TIPE, DAN SORTING
   // =========================================================
 
-  List<Map<String, dynamic>> get _filteredDestinations {
+  List<DestinationItem> get _filteredDestinations {
     final query = _searchQuery.trim().toLowerCase();
 
     final results = _destinations.where((destination) {
@@ -451,6 +465,7 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
   @override
   void dispose() {
+    _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -541,6 +556,10 @@ class _ExploreTabsState extends State<ExploreTabs> {
   // PAGINATION UI
   // =========================================================
 
+  // =========================================================
+  // PAGINATION UI
+  // =========================================================
+
   Widget _buildPagination() {
     final totalPages = _totalPages;
 
@@ -548,57 +567,230 @@ class _ExploreTabsState extends State<ExploreTabs> {
       return const SizedBox.shrink();
     }
 
+    final safePage = _currentPage.clamp(1, totalPages);
+
     return Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 24),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 4,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            tooltip: 'Halaman sebelumnya',
-            onPressed: _currentPage > 1
-                ? () => _goToPage(_currentPage - 1)
-                : null,
-            icon: const Icon(Icons.chevron_left),
-          ),
-          ...List.generate(totalPages, (index) {
-            final page = index + 1;
-            final active = page == _currentPage;
+          // Baris Atas: «  <  [safePage]  of  [totalPages]  >  »
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // First Page («)
+                _buildPageNavButton(
+                  icon: Icons.keyboard_double_arrow_left_rounded,
+                  tooltip: 'Halaman pertama',
+                  enabled: safePage > 1,
+                  onTap: () => _goToPage(1),
+                ),
+                const SizedBox(width: 6),
 
-            return InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _goToPage(page),
-              child: Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: active ? AppColors.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: active ? AppColors.primary : AppColors.border,
+                // Previous Page (<)
+                _buildPageNavButton(
+                  icon: Icons.chevron_left_rounded,
+                  tooltip: 'Halaman sebelumnya',
+                  enabled: safePage > 1,
+                  onTap: () => _goToPage(safePage - 1),
+                ),
+                const SizedBox(width: 8),
+
+                // Active Current Page Box
+                _buildPageNumberBox(label: '$safePage', isActive: true),
+                const SizedBox(width: 8),
+
+                // "of"
+                const ManropeFont(
+                  'of',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondary,
                   ),
                 ),
-                child: Text(
-                  '$page',
-                  style: TextStyle(
-                    color: active ? Colors.white : AppColors.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(width: 8),
+
+                // Total Pages Box (klik untuk ke halaman terakhir)
+                _buildPageNumberBox(
+                  label: '$totalPages',
+                  isActive: false,
+                  onTap: () => _goToPage(totalPages),
+                ),
+                const SizedBox(width: 8),
+
+                // Next Page (>)
+                _buildPageNavButton(
+                  icon: Icons.chevron_right_rounded,
+                  tooltip: 'Halaman berikutnya',
+                  enabled: safePage < totalPages,
+                  onTap: () => _goToPage(safePage + 1),
+                ),
+                const SizedBox(width: 6),
+
+                // Last Page (»)
+                _buildPageNavButton(
+                  icon: Icons.keyboard_double_arrow_right_rounded,
+                  tooltip: 'Halaman terakhir',
+                  enabled: safePage < totalPages,
+                  onTap: () => _goToPage(totalPages),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          // Baris Bawah: Page [ Dropdown ] of N
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const ManropeFont(
+                'Page',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border, width: 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.03),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<int>(
+                    value: safePage,
+                    isDense: true,
+                    icon: const Padding(
+                      padding: EdgeInsets.only(left: 4),
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                    items: List.generate(totalPages, (index) {
+                      final page = index + 1;
+                      return DropdownMenuItem<int>(
+                        value: page,
+                        child: Text('$page'),
+                      );
+                    }),
+                    onChanged: (value) {
+                      if (value != null) {
+                        _goToPage(value);
+                      }
+                    },
                   ),
                 ),
               ),
-            );
-          }),
-          IconButton(
-            tooltip: 'Halaman berikutnya',
-            onPressed: _currentPage < totalPages
-                ? () => _goToPage(_currentPage + 1)
-                : null,
-            icon: const Icon(Icons.chevron_right),
+              const SizedBox(width: 8),
+              ManropeFont(
+                'of $totalPages',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPageNavButton({
+    required IconData icon,
+    required String tooltip,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: enabled
+            ? AppColors.surface
+            : AppColors.surface.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: enabled ? onTap : null,
+          child: Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: enabled
+                    ? AppColors.border
+                    : AppColors.border.withValues(alpha: 0.6),
+              ),
+            ),
+            child: Icon(
+              icon,
+              size: 18,
+              color: enabled
+                  ? AppColors.textPrimary
+                  : AppColors.textSecondary.withValues(alpha: 0.4),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageNumberBox({
+    required String label,
+    required bool isActive,
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: isActive ? AppColors.primary : AppColors.surface,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isActive ? AppColors.primary : AppColors.border,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: isActive ? Colors.white : AppColors.textPrimary,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -692,14 +884,16 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
   Widget _buildDestinationCard({
     required BuildContext context,
-    required Map<String, dynamic> data,
+    required DestinationItem data,
     VoidCallback? onItineraryPressed,
   }) {
     final String jenis = data['jenis_data']?.toString() ?? 'wisata';
 
     String formatPrice(dynamic price, String jenis) {
       if (price == null || price.toString().trim().isEmpty) {
-        return jenis == 'restoran' ? 'Harga belum tersedia' : 'Gratis';
+        if (jenis == 'restoran') return 'Harga belum tersedia';
+        if (jenis == 'hotel') return 'Harga belum tersedia';
+        return 'Gratis';
       }
 
       final parsedPrice = double.tryParse(price.toString());
@@ -709,7 +903,9 @@ class _ExploreTabsState extends State<ExploreTabs> {
       }
 
       if (parsedPrice == 0) {
-        return jenis == 'restoran' ? 'Harga belum tersedia' : 'Gratis';
+        if (jenis == 'restoran') return 'Harga belum tersedia';
+        if (jenis == 'hotel') return 'Harga belum tersedia';
+        return 'Gratis';
       }
 
       final int intVal = parsedPrice.toInt();
@@ -720,6 +916,10 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
       if (jenis == 'restoran') {
         return 'Rp $formatted / orang';
+      }
+
+      if (jenis == 'hotel') {
+        return 'Rp $formatted / malam';
       }
 
       return 'Rp $formatted';
@@ -999,7 +1199,9 @@ class _ExploreTabsState extends State<ExploreTabs> {
                               ManropeFont(
                                 jenis == 'restoran'
                                     ? 'Harga rata-rata'
-                                    : 'Harga tiket',
+                                    : (jenis == 'hotel'
+                                          ? 'Tarif menginap'
+                                          : 'Harga tiket'),
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: AppColors.textSecondary,

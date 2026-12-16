@@ -26,6 +26,7 @@ class ApiService {
   static const String wisataEndpoint = '/wisata';
   static const String kategoriEndpoint = '/kategori-list';
   static const String restoranEndpoint = '/restoran';
+  static const String penginapanEndpoint = '/penginapan';
   static const String titikLokasiEndpoint = '/titik-lokasi';
 
   // ==========================================
@@ -39,11 +40,14 @@ class ApiService {
   static String get wisataUrl => endpoint(wisataEndpoint);
   static String get kategoriUrl => endpoint(kategoriEndpoint);
   static String get restoranUrl => endpoint(restoranEndpoint);
+  static String get penginapanUrl => endpoint(penginapanEndpoint);
   static String get titikLokasiUrl => endpoint(titikLokasiEndpoint);
 
   static String detailWisataUrl(dynamic id) => endpoint('$wisataEndpoint/$id');
   static String detailRestoranUrl(dynamic id) =>
       endpoint('$restoranEndpoint/$id');
+  static String detailPenginapanUrl(dynamic id) =>
+      endpoint('$penginapanEndpoint/$id');
   static String detailTitikLokasiUrl(dynamic id) =>
       endpoint('$titikLokasiEndpoint/$id');
 
