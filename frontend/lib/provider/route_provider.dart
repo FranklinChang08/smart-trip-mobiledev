@@ -11,6 +11,30 @@ import 'package:frontend/provider/search_provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+class OsrmLegMetric {
+  final double distanceMeters;
+  final double durationSeconds;
+
+  const OsrmLegMetric({
+    required this.distanceMeters,
+    required this.durationSeconds,
+  });
+}
+
+class OsrmRouteResult {
+  final List<LatLng> points;
+  final double distanceMeters;
+  final double durationSeconds;
+  final List<OsrmLegMetric> legs;
+
+  const OsrmRouteResult({
+    required this.points,
+    required this.distanceMeters,
+    required this.durationSeconds,
+    this.legs = const [],
+  });
+}
+
 class RouteNotifier extends StateNotifier<RouteState> {
   final Ref _ref;
   Timer? _animTimer;
@@ -58,10 +82,15 @@ class RouteNotifier extends StateNotifier<RouteState> {
     }
   }
 
-  Future<List<LatLng>> fetchOrderedRoute(List<LatLng> waypoints) async {
+  /// Menghitung rute multi-titik (A -> 1 -> 2 -> ... -> 5) beserta rincian per segmen (legs)
+  Future<OsrmRouteResult> fetchOrderedRoute(List<LatLng> waypoints) async {
     if (waypoints.length < 2) {
       clearRoute();
-      return const [];
+      return const OsrmRouteResult(
+        points: [],
+        distanceMeters: 0,
+        durationSeconds: 0,
+      );
     }
 
     state = state.copyWith(status: NavigationStatus.loading, error: null);
@@ -85,6 +114,17 @@ class RouteNotifier extends StateNotifier<RouteState> {
       final route = routes.first as Map<String, dynamic>;
       final distanceMeters = (route['distance'] as num?)?.toDouble() ?? 0.0;
       final durationSeconds = (route['duration'] as num?)?.toDouble() ?? 0.0;
+
+      // Parsing jarak & durasi tiap segmen (A->1, 1->2, dst.) dari OSRM `legs`
+      final rawLegs = route['legs'] as List? ?? [];
+      final legs = rawLegs.map((leg) {
+        final legMap = leg as Map<String, dynamic>;
+        return OsrmLegMetric(
+          distanceMeters: (legMap['distance'] as num?)?.toDouble() ?? 0.0,
+          durationSeconds: (legMap['duration'] as num?)?.toDouble() ?? 0.0,
+        );
+      }).toList();
+
       final coords = (route['geometry']['coordinates'] as List)
           .map(
             (c) => LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
@@ -95,13 +135,18 @@ class RouteNotifier extends StateNotifier<RouteState> {
         routePoints: coords,
         animatedMarkerPos: coords.isNotEmpty ? coords.first : null,
         status: NavigationStatus.ready,
-        distanceMeters: (route['distance'] as num).toDouble(),
-        durationSeconds: (route['duration'] as num).toDouble(),
+        distanceMeters: distanceMeters,
+        durationSeconds: durationSeconds,
         currentSegmentIndex: 0,
         error: null,
       );
 
-      return coords;
+      return OsrmRouteResult(
+        points: coords,
+        distanceMeters: distanceMeters,
+        durationSeconds: durationSeconds,
+        legs: legs,
+      );
     } catch (_) {
       state = state.copyWith(
         routePoints: const [],
@@ -227,15 +272,3 @@ class RouteNotifier extends StateNotifier<RouteState> {
 final routeProvider = StateNotifierProvider<RouteNotifier, RouteState>(
   (ref) => RouteNotifier(ref),
 );
-
-class OsrmRouteResult {
-  final List<LatLng> points;
-  final double distanceMeters;
-  final double durationSeconds;
-
-  const OsrmRouteResult({
-    required this.points,
-    required this.distanceMeters,
-    required this.durationSeconds,
-  });
-}

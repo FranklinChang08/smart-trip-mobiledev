@@ -53,6 +53,9 @@ class MultiRouteState {
   final WaypointEntry origin;
   final List<WaypointEntry> destinations;
   final List<LatLng> polylinePoints;
+  final double? totalDistanceMeters;
+  final double? totalDurationSeconds;
+  final List<RouteLegSummary> legs;
   final bool isCalculatingRoute;
   final String? routeError;
 
@@ -60,12 +63,14 @@ class MultiRouteState {
     required this.origin,
     required this.destinations,
     this.polylinePoints = const [],
+    this.totalDistanceMeters,
+    this.totalDurationSeconds,
+    this.legs = const [],
     this.isCalculatingRoute = false,
     this.routeError,
   });
 
   bool get canAddDestination => destinations.length < maxDestinations;
-
   bool get canRemoveDestination => destinations.length > minDestinations;
 
   List<WaypointEntry> get orderedValidWaypoints {
@@ -77,10 +82,31 @@ class MultiRouteState {
     return list;
   }
 
+  String get formattedDistance {
+    final meters = totalDistanceMeters;
+    if (meters == null || meters <= 0) return '-';
+    if (meters < 1000) return '${meters.round()} m';
+    final km = meters / 1000.0;
+    return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+  }
+
+  String get formattedDuration {
+    final seconds = totalDurationSeconds;
+    if (seconds == null || seconds <= 0) return '-';
+    final totalMinutes = (seconds / 60).round().clamp(1, 99999);
+    if (totalMinutes < 60) return '$totalMinutes mnt';
+    final hours = totalMinutes ~/ 60;
+    final mins = totalMinutes % 60;
+    return mins == 0 ? '$hours jam' : '$hours jam $mins mnt';
+  }
+
   MultiRouteState copyWith({
     WaypointEntry? origin,
     List<WaypointEntry>? destinations,
     List<LatLng>? polylinePoints,
+    double? totalDistanceMeters,
+    double? totalDurationSeconds,
+    List<RouteLegSummary>? legs,
     bool? isCalculatingRoute,
     String? routeError,
     bool clearRouteError = false,
@@ -92,6 +118,13 @@ class MultiRouteState {
       polylinePoints: clearPolyline
           ? const []
           : (polylinePoints ?? this.polylinePoints),
+      totalDistanceMeters: clearPolyline
+          ? null
+          : (totalDistanceMeters ?? this.totalDistanceMeters),
+      totalDurationSeconds: clearPolyline
+          ? null
+          : (totalDurationSeconds ?? this.totalDurationSeconds),
+      legs: clearPolyline ? const [] : (legs ?? this.legs),
       isCalculatingRoute: isCalculatingRoute ?? this.isCalculatingRoute,
       routeError: clearRouteError ? null : (routeError ?? this.routeError),
     );
@@ -109,10 +142,8 @@ class MarkerStyleSpec {
     this.textColor = Colors.white,
   });
 
-  static MarkerStyleSpec forOrigin() => const MarkerStyleSpec(
-        badgeText: 'A',
-        color: Color(0xFF00AA13),
-      );
+  static MarkerStyleSpec forOrigin() =>
+      const MarkerStyleSpec(badgeText: 'A', color: Color(0xFF00AA13));
 
   static MarkerStyleSpec forDestination(int indexZeroBased) {
     final number = indexZeroBased + 1;
@@ -145,5 +176,41 @@ class MarkerStyleSpec {
           textColor: const Color(0xFF111827),
         );
     }
+  }
+}
+
+class RouteLegSummary {
+  final int legIndex;
+  final String fromBadge;
+  final String fromName;
+  final String toBadge;
+  final String toName;
+  final double distanceMeters;
+  final double durationSeconds;
+
+  const RouteLegSummary({
+    required this.legIndex,
+    required this.fromBadge,
+    required this.fromName,
+    required this.toBadge,
+    required this.toName,
+    required this.distanceMeters,
+    required this.durationSeconds,
+  });
+
+  String get formattedDistance {
+    if (distanceMeters <= 0) return '0 m';
+    if (distanceMeters < 1000) return '${distanceMeters.round()} m';
+    final km = distanceMeters / 1000.0;
+    return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+  }
+
+  String get formattedDuration {
+    if (durationSeconds <= 0) return '1 mnt';
+    final totalMinutes = (durationSeconds / 60).round().clamp(1, 99999);
+    if (totalMinutes < 60) return '$totalMinutes mnt';
+    final hours = totalMinutes ~/ 60;
+    final mins = totalMinutes % 60;
+    return mins == 0 ? '$hours jam' : '$hours jam $mins mnt';
   }
 }
