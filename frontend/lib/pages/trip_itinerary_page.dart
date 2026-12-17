@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:frontend/components/font/bebas_neue_font.dart';
 import 'package:frontend/components/font/manrope_font.dart';
@@ -6,6 +7,7 @@ import 'package:frontend/components/trip_plan/trip_location_selector.dart';
 import 'package:frontend/components/trip_plan/trip_plan_models.dart';
 import 'package:frontend/core/theme/app_colors.dart';
 import 'package:frontend/core/utils/app_contains.dart';
+import 'package:frontend/pages/build_tabs/map_screen.dart';
 import 'package:frontend/services/trip_plan_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -163,7 +165,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
         if (plan != null) {
           // Langsung menggunakan relasi hari_perjalanan
           _days = plan.hariPerjalanan;
-          _isDraft = (!widget.isDraft || plan.status == 'aktif' || !plan.isDraft) ? false : plan.isDraft;
+          _isDraft =
+              (!widget.isDraft || plan.status == 'aktif' || !plan.isDraft)
+              ? false
+              : plan.isDraft;
 
           // Pastikan index hari yang dipilih masih valid
           if (_days.isEmpty) {
@@ -183,6 +188,116 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
       debugPrint('Gagal memuat detail itinerary: $e');
     }
   }
+
+  /// Mode 1: Navigasi langsung dari lokasi saat ini ke 1 destinasi
+void _openSingleDestinationMap(Map<String, dynamic> item) {
+  final lat = item['latitude'] as double?;
+  final lng = item['longitude'] as double?;
+
+  if (lat == null || lng == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Koordinat untuk ${item['title']} belum tersedia.'),
+        backgroundColor: Colors.orange,
+      ),
+    );
+    return;
+  }
+
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => MapScreen(
+        // Sesuaikan nama parameter dengan constructor MapScreen Anda
+        targetDestination: {
+          'id': item['destination_id'],
+          'name': item['title'],
+          'latitude': lat,
+          'longitude': lng,
+          'isRestaurant': item['isRestaurant'] == true,
+        },
+        useCurrentLocationAsStart: true,
+      ),
+    ),
+  );
+}
+
+/// Mode 2: Rute multi-destinasi dari Titik Awal -> semua destinasi -> Titik Akhir
+void _openFullDayRouteMap(int dayIndex) {
+  final day = _getDayByIndex(dayIndex);
+  final dayItems = _getDestinationsForDay(dayIndex);
+
+  final startPoint = _resolveLocationLatLng(
+    directLat: day?.lokasiAwalLat,
+    directLng: day?.lokasiAwalLng,
+    locId: day?.lokasiAwalId,
+    locName: day?.lokasiAwal ?? widget.startLocation,
+  );
+  final endPoint = _resolveLocationLatLng(
+    directLat: day?.lokasiAkhirLat,
+    directLng: day?.lokasiAkhirLng,
+    locId: day?.lokasiAkhirId,
+    locName: day?.lokasiAkhir ?? widget.startLocation,
+  );
+
+  // Susun daftar waypoint berurutan
+  final waypoints = [];
+
+  if (startPoint != null) {
+    waypoints.add({
+      'name': day?.lokasiAwal ?? widget.startLocation,
+      'latitude': startPoint.latitude,
+      'longitude': startPoint.longitude,
+      'role': 'start',
+    });
+  }
+
+  for (int i = 0; i < dayItems.length; i++) {
+    final item = dayItems[i];
+    final lat = item['latitude'] as double?;
+    final lng = item['longitude'] as double?;
+    if (lat != null && lng != null) {
+      waypoints.add({
+        'id': item['destination_id'],
+        'name': item['title'],
+        'latitude': lat,
+        'longitude': lng,
+        'order': i + 1,
+        'role': 'stop',
+      });
+    }
+  }
+
+  if (endPoint != null) {
+    waypoints.add({
+      'name': day?.lokasiAkhir ?? widget.startLocation,
+      'latitude': endPoint.latitude,
+      'longitude': endPoint.longitude,
+      'role': 'end',
+    });
+  }
+
+  if (waypoints.length < 2) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Minimal 2 titik dengan koordinat valid diperlukan untuk menampilkan rute.'),
+        backgroundColor: Colors.orange,
+      ),
+    );
+    return;
+  }
+
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => MapScreen(
+        // Sesuaikan nama parmeter dengan constructor MapScreen Anda
+        initialWaypoints: waypoints,
+        autoRouteMultiDestination: true,
+      ),
+    ),
+  );
+}
 
   int get _tripDays {
     final diff = widget.endDate.difference(widget.startDate).inDays;
@@ -368,7 +483,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
               ),
             ),
 
-            // Kesiapan Hari & Tombol Aksi Utama 
+            // Kesiapan Hari & Tombol Aksi Utama
             _buildDayActionButtons(_selectedDayIndex),
 
             if (_isGeneratingAi)
@@ -441,7 +556,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textSecondary,
-                        ),  
+                        ),
                       ),
                     ],
                   ),
@@ -503,7 +618,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  _isDraft ? 'DRAF RENCANA PERJALANAN' : 'REKOMENDASI AI SMARTTRIP',
+                  _isDraft
+                      ? 'DRAF RENCANA PERJALANAN'
+                      : 'REKOMENDASI AI SMARTTRIP',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
@@ -671,7 +788,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     final osmSummary = _getOsmSummaryForDay(dayIndex);
     final osmKey = _buildDayOsmCacheKey(dayIndex);
     final isCalculatingOsm =
-        osmKey != null && _osmLoadingKeys.contains(osmKey) && osmSummary == null;
+        osmKey != null &&
+        _osmLoadingKeys.contains(osmKey) &&
+        osmSummary == null;
 
     // Hitung jumlah wisata dan kuliner pada hari ini
     int wisataCount = 0;
@@ -679,7 +798,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     for (final item in dayItems) {
       final desc = (item['desc'] as String? ?? '').toLowerCase();
       final cat = (item['category'] as String? ?? '').toLowerCase();
-      if (desc.contains('kuliner') || cat.contains('kuliner') || cat.contains('restoran') || cat.contains('seafood')) {
+      if (desc.contains('kuliner') ||
+          cat.contains('kuliner') ||
+          cat.contains('restoran') ||
+          cat.contains('seafood')) {
         kulinerCount++;
       } else {
         wisataCount++;
@@ -745,7 +867,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: totalDayItems > 0
                             ? const Color(0xFFECFDF5)
@@ -760,7 +885,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                       child: Text(
                         totalDayItems > 0
                             ? '$totalDayItems Destinasi Siap'
-                            : (_isDraft ? 'Siap Rekomendasi AI' : 'Belum Ada Destinasi'),
+                            : (_isDraft
+                                  ? 'Siap Rekomendasi AI'
+                                  : 'Belum Ada Destinasi'),
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -781,16 +908,19 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                       _buildCounterChip(
                         icon: Icons.place_outlined,
                         label: 'Hari Ini: $totalDayItems/$_maxItemsPerDay',
-                        color: isDayFull ? const Color(0xFFD97706) : AppColors.primary,
+                        color: isDayFull
+                            ? const Color(0xFFD97706)
+                            : AppColors.primary,
                       ),
                       const SizedBox(width: 6),
                       _buildCounterChip(
                         icon: Icons.route_outlined,
                         label: isCalculatingOsm
                             ? 'Jarak OSM: Menghitung...'
-                            : (osmSummary != null && osmSummary.totalDistanceMeters > 0
-                                ? 'Jarak OSM: ${_formatDistance(osmSummary.totalDistanceMeters)}'
-                                : 'Jarak OSM: -'),
+                            : (osmSummary != null &&
+                                      osmSummary.totalDistanceMeters > 0
+                                  ? 'Jarak OSM: ${_formatDistance(osmSummary.totalDistanceMeters)}'
+                                  : 'Jarak OSM: -'),
                         color: const Color(0xFF0F766E),
                       ),
                       const SizedBox(width: 6),
@@ -843,14 +973,18 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                     ),
                   ),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor:
-                        isDayFull ? Colors.grey.shade500 : AppColors.primary,
+                    foregroundColor: isDayFull
+                        ? Colors.grey.shade500
+                        : AppColors.primary,
                     side: BorderSide(
-                      color: isDayFull ? Colors.grey.shade300 : AppColors.primary,
+                      color: isDayFull
+                          ? Colors.grey.shade300
+                          : AppColors.primary,
                       width: 1.2,
                     ),
-                    backgroundColor:
-                        isDayFull ? Colors.grey.shade100 : Colors.white,
+                    backgroundColor: isDayFull
+                        ? Colors.grey.shade100
+                        : Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -864,7 +998,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                 // Tombol 2: Dapatkan Rekomendasi AI (hanya tampil pada mode Draf)
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: _isGeneratingAi ? null : _onGenerateAiRecommendations,
+                    onPressed: _isGeneratingAi
+                        ? null
+                        : _onGenerateAiRecommendations,
                     icon: _isGeneratingAi
                         ? const SizedBox(
                             width: 14,
@@ -1102,7 +1238,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     if (updatedPlan != null) {
       setState(() {
         _days = updatedPlan.hariPerjalanan;
-        _isDraft = false; // Langsung beralih dari draf ke itinerary rekomendasi resmi
+        _isDraft =
+            false; // Langsung beralih dari draf ke itinerary rekomendasi resmi
       });
       _ensureOsmDistanceForDay(_selectedDayIndex);
 
@@ -1233,12 +1370,14 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                                 duration: const Duration(milliseconds: 140),
                                 decoration: active
                                     ? BoxDecoration(
-                                        color: AppColors.primary
-                                            .withValues(alpha: 0.08),
+                                        color: AppColors.primary.withValues(
+                                          alpha: 0.08,
+                                        ),
                                         borderRadius: BorderRadius.circular(12),
                                         border: Border.all(
-                                          color: AppColors.primary
-                                              .withValues(alpha: 0.5),
+                                          color: AppColors.primary.withValues(
+                                            alpha: 0.5,
+                                          ),
                                         ),
                                       )
                                     : null,
@@ -1317,7 +1456,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.blue.shade100.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(4),
@@ -1349,7 +1491,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           const SizedBox(width: 6),
           // Tombol Ubah Titik Awal
           OutlinedButton.icon(
-            onPressed: () => _openChangeLocationDialog(dayIndex, isEndLocation: false),
+            onPressed: () =>
+                _openChangeLocationDialog(dayIndex, isEndLocation: false),
             icon: const Icon(Icons.edit_outlined, size: 13),
             label: const Text(
               'Ubah',
@@ -1436,11 +1579,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
               color: Colors.red.shade50,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.location_on,
-              size: 20,
-              color: Colors.red,
-            ),
+            child: const Icon(Icons.location_on, size: 20, color: Colors.red),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1448,7 +1587,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.red.shade100.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(4),
@@ -1480,7 +1622,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           const SizedBox(width: 6),
           // Tombol Ubah Titik Akhir
           OutlinedButton.icon(
-            onPressed: () => _openChangeLocationDialog(dayIndex, isEndLocation: true),
+            onPressed: () =>
+                _openChangeLocationDialog(dayIndex, isEndLocation: true),
             icon: const Icon(Icons.edit_outlined, size: 13),
             label: const Text(
               'Ubah',
@@ -1594,7 +1737,11 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.info_outline, size: 14, color: AppColors.primary),
+                const Icon(
+                  Icons.info_outline,
+                  size: 14,
+                  color: AppColors.primary,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   '0 Destinasi Hari Ini • Total Trip: ${_days.fold<int>(0, (sum, d) => sum + d.itemPerjalanan.length)} Destinasi',
@@ -1632,11 +1779,16 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: _isGeneratingAi ? null : _onGenerateAiRecommendations,
+                    onPressed: _isGeneratingAi
+                        ? null
+                        : _onGenerateAiRecommendations,
                     icon: const Icon(Icons.auto_awesome, size: 16),
                     label: const Text(
                       'Rekomendasi AI',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
@@ -1736,10 +1888,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
         }
       },
       onShowDetail: (loc) {
-        TripLocationModal.showLocationDetail(
-          context: context,
-          location: loc,
-        );
+        TripLocationModal.showLocationDetail(context: context, location: loc);
       },
     );
   }
@@ -1771,16 +1920,20 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           builder: (context, setModalState) {
             final filteredDestinations = _availableDestinations.where((item) {
               final name = (item['name'] ?? '').toString().toLowerCase();
-              final category = (item['category'] ?? '').toString().toLowerCase();
+              final category = (item['category'] ?? '')
+                  .toString()
+                  .toLowerCase();
               final area = (item['area'] ?? '').toString().toLowerCase();
               final type = (item['type'] ?? '').toString().toLowerCase();
 
-              final matchesSearch = searchQuery.isEmpty ||
+              final matchesSearch =
+                  searchQuery.isEmpty ||
                   name.contains(searchQuery.toLowerCase()) ||
                   area.contains(searchQuery.toLowerCase()) ||
                   category.contains(searchQuery.toLowerCase());
 
-              final matchesCategory = selectedCategoryFilter == 'Semua' ||
+              final matchesCategory =
+                  selectedCategoryFilter == 'Semua' ||
                   (selectedCategoryFilter == 'Wisata' && type == 'wisata') ||
                   (selectedCategoryFilter == 'Restoran' && type == 'restoran');
 
@@ -1900,10 +2053,12 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                             tab,
                             style: TextStyle(
                               fontSize: 11.5,
-                              fontWeight:
-                                  isSelected ? FontWeight.bold : FontWeight.w500,
-                              color:
-                                  isSelected ? Colors.white : AppColors.textPrimary,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.textPrimary,
                             ),
                           ),
                           selected: isSelected,
@@ -1984,15 +2139,22 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                                         height: 44,
                                         decoration: BoxDecoration(
                                           color: isWisata
-                                              ? Colors.blue.withValues(alpha: 0.1)
-                                              : Colors.orange.withValues(alpha: 0.1),
-                                          borderRadius:
-                                              BorderRadius.circular(10),
+                                              ? Colors.blue.withValues(
+                                                  alpha: 0.1,
+                                                )
+                                              : Colors.orange.withValues(
+                                                  alpha: 0.1,
+                                                ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
                                         ),
                                         child: Center(
                                           child: Text(
                                             isWisata ? '🏖️' : '🦞',
-                                            style: const TextStyle(fontSize: 20),
+                                            style: const TextStyle(
+                                              fontSize: 20,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -2032,10 +2194,12 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                                           vertical: 4,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: AppColors.primary
-                                              .withValues(alpha: 0.1),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
+                                          color: AppColors.primary.withValues(
+                                            alpha: 0.1,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: const Row(
                                           children: [
@@ -2082,9 +2246,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     Navigator.pop(modalContext);
 
     if (currentDay == null || widget.planId == null || widget.planId!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ID rencana tidak valid.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('ID rencana tidak valid.')));
       return;
     }
 
@@ -2103,7 +2267,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
     final startHour = (9 + (count * 2)).clamp(9, 21);
     final depTime = '${startHour.toString().padLeft(2, '0')}:00';
-    final arrTime = '${(startHour + 1).clamp(10, 22).toString().padLeft(2, '0')}:30';
+    final arrTime =
+        '${(startHour + 1).clamp(10, 22).toString().padLeft(2, '0')}:30';
 
     final result = await TripPlanService.addItemToDayResult(
       widget.planId!,
@@ -2201,10 +2366,11 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     }
 
     // Pertahankan slot waktu kunjungan secara kronologis (posisi 1 paling pagi -> terakhir)
-    final chronologicalSlots = currentItems
-        .map((e) => (dep: e.departureTime, arr: e.arrivalTime))
-        .toList()
-      ..sort((a, b) => a.dep.compareTo(b.dep));
+    final chronologicalSlots =
+        currentItems
+            .map((e) => (dep: e.departureTime, arr: e.arrivalTime))
+            .toList()
+          ..sort((a, b) => a.dep.compareTo(b.dep));
 
     final moved = currentItems.removeAt(oldIndex);
     currentItems.insert(newIndex, moved);
@@ -2286,11 +2452,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     required double cardWidth,
     required bool canDrag,
   }) {
-    final card = _buildTimelineCard(
-      item,
-      isLast,
-      orderNumber: index + 1,
-    );
+    final card = _buildTimelineCard(item, isLast, orderNumber: index + 1);
 
     if (!canDrag) return card;
 
@@ -2364,12 +2526,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
             shadowColor: Colors.black.withValues(alpha: 0.25),
             child: SizedBox(
               width: cardWidth,
-              child: AbsorbPointer(
-                child: Opacity(
-                  opacity: 0.94,
-                  child: card,
-                ),
-              ),
+              child: AbsorbPointer(child: Opacity(opacity: 0.94, child: card)),
             ),
           ),
           childWhenDragging: Container(
@@ -2526,7 +2683,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                           Icon(
                             Icons.event_available_outlined,
                             size: 13,
-                            color: _getTimeTextColor(item['timeOfDay'] as String),
+                            color: _getTimeTextColor(
+                              item['timeOfDay'] as String,
+                            ),
                           ),
                           const SizedBox(width: 5),
                           Flexible(
@@ -2579,9 +2738,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                           decoration: BoxDecoration(
                             color: const Color(0xFFFFF7ED),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: const Color(0xFFFED7AA),
-                            ),
+                            border: Border.all(color: const Color(0xFFFED7AA)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -2647,6 +2804,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
             children: [
               OutlinedButton.icon(
                 onPressed: () {
+                  _openSingleDestinationMap(item);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
@@ -2754,8 +2912,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                     duration == '-'
                         ? distance
                         : (distance == 'OSM'
-                            ? '$duration ($distance)'
-                            : '$duration • $distance'),
+                              ? '$duration ($distance)'
+                              : '$duration • $distance'),
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -2768,7 +2926,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                       '• $route',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: Colors.grey.shade600,
+                      ),
                     ),
                   ),
                 ],
@@ -2841,11 +3002,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
         width: double.infinity,
         child: ElevatedButton.icon(
           onPressed: () {
+            _openFullDayRouteMap(_selectedDayIndex);
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text(
-                  'Integrasi rute keseluruhan itinerary ke peta.',
-                ),
+                content: Text('Integrasi rute keseluruhan itinerary ke peta.'),
                 duration: Duration(seconds: 2),
               ),
             );
@@ -2853,10 +3013,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           icon: const Icon(Icons.alt_route_rounded, size: 20),
           label: const Text(
             'Lihat Rute ',
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF0F766E),
@@ -2962,10 +3119,11 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                               ),
                               onPressed: activeIndex > 0
                                   ? () => controller.previousPage(
-                                        duration:
-                                            const Duration(milliseconds: 250),
-                                        curve: Curves.easeOut,
-                                      )
+                                      duration: const Duration(
+                                        milliseconds: 250,
+                                      ),
+                                      curve: Curves.easeOut,
+                                    )
                                   : null,
                             ),
                           ),
@@ -2979,12 +3137,14 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                                 Icons.chevron_right,
                                 color: Colors.white,
                               ),
-                              onPressed: activeIndex < photoCandidates.length - 1
+                              onPressed:
+                                  activeIndex < photoCandidates.length - 1
                                   ? () => controller.nextPage(
-                                        duration:
-                                            const Duration(milliseconds: 250),
-                                        curve: Curves.easeOut,
-                                      )
+                                      duration: const Duration(
+                                        milliseconds: 250,
+                                      ),
+                                      curve: Curves.easeOut,
+                                    )
                                   : null,
                             ),
                           ),
@@ -3041,22 +3201,24 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     }
 
     String title = (item['title'] ?? 'Destinasi').toString();
-    String subtitle = (item['subtitle'] ??
-            (isRestaurant
-                ? 'Kuliner Kota Batam'
-                : 'Destinasi Wisata Kota Batam'))
-        .toString();
+    String subtitle =
+        (item['subtitle'] ??
+                (isRestaurant
+                    ? 'Kuliner Kota Batam'
+                    : 'Destinasi Wisata Kota Batam'))
+            .toString();
     String kecamatan = (item['kecamatan'] ?? '').toString().trim();
     String address = (item['address'] ?? '').toString().trim();
     String priceLabel = isRestaurant ? 'Estimasi / Orang' : 'Tiket Masuk';
     String priceValue = (item['costEstimate'] ?? '-').toString();
     String thirdLabel = isRestaurant ? 'Jenis Hidangan' : 'Kategori Utama';
-    String thirdValue = (item['thirdValue'] ??
-            (categories.isNotEmpty ? categories.first : 'Destinasi'))
-        .toString();
+    String thirdValue =
+        (item['thirdValue'] ??
+                (categories.isNotEmpty ? categories.first : 'Destinasi'))
+            .toString();
     String aboutTitle = isRestaurant ? 'Tentang Restoran' : 'Tentang Destinasi';
-    String description =
-        (item['desc'] ?? 'Deskripsi belum tersedia.').toString();
+    String description = (item['desc'] ?? 'Deskripsi belum tersedia.')
+        .toString();
     List<String> facilities =
         (item['facilities'] as List?)
             ?.map((e) => e.toString().trim())
@@ -3078,7 +3240,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           builder: (context, setModalState) {
             if (!didTriggerFetch && destId.isNotEmpty) {
               didTriggerFetch = true;
-              final needsEnrichment = kecamatan.isEmpty ||
+              final needsEnrichment =
+                  kecamatan.isEmpty ||
                   address.isEmpty ||
                   (isRestaurant && facilities.isEmpty);
               if (needsEnrichment) {
@@ -3091,11 +3254,13 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                     final rawKats = detail['kategoris'];
                     if (rawKats is List) {
                       final parsedKats = rawKats
-                          .map((k) => k is Map
-                              ? (k['nama_kategori'] ?? k['name'] ?? '')
-                                  .toString()
-                                  .trim()
-                              : k.toString().trim())
+                          .map(
+                            (k) => k is Map
+                                ? (k['nama_kategori'] ?? k['name'] ?? '')
+                                      .toString()
+                                      .trim()
+                                : k.toString().trim(),
+                          )
                           .where((s) => s.isNotEmpty)
                           .toList();
                       if (parsedKats.isNotEmpty) categories = parsedKats;
@@ -3103,21 +3268,24 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
                     final rawKec = detail['kecamatan'];
                     if (rawKec is Map) {
-                      final kName =
-                          (rawKec['nama_kecamatan'] ?? '').toString().trim();
+                      final kName = (rawKec['nama_kecamatan'] ?? '')
+                          .toString()
+                          .trim();
                       if (kName.isNotEmpty) kecamatan = kName;
                     }
 
-                    final rawAddr = (detail['alamat_detail_wisata'] ??
-                            detail['alamat_detail_restoran'] ??
-                            detail['alamat'] ??
-                            '')
-                        .toString()
-                        .trim();
+                    final rawAddr =
+                        (detail['alamat_detail_wisata'] ??
+                                detail['alamat_detail_restoran'] ??
+                                detail['alamat'] ??
+                                '')
+                            .toString()
+                            .trim();
                     if (rawAddr.isNotEmpty) address = rawAddr;
 
-                    final rawDesc =
-                        (detail['deskripsi'] ?? '').toString().trim();
+                    final rawDesc = (detail['deskripsi'] ?? '')
+                        .toString()
+                        .trim();
                     if (rawDesc.isNotEmpty) description = rawDesc;
 
                     if (isRestaurant) {
@@ -3133,11 +3301,13 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                     final rawFas = detail['fasilitas'];
                     if (rawFas is List) {
                       facilities = rawFas
-                          .map((f) => f is Map
-                              ? (f['nama_fasilitas'] ?? f['name'] ?? '')
-                                  .toString()
-                                  .trim()
-                              : f.toString().trim())
+                          .map(
+                            (f) => f is Map
+                                ? (f['nama_fasilitas'] ?? f['name'] ?? '')
+                                      .toString()
+                                      .trim()
+                                : f.toString().trim(),
+                          )
                           .where((s) => s.isNotEmpty)
                           .toList();
                     }
@@ -3148,8 +3318,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
             final locationDisplay = kecamatan.isNotEmpty
                 ? (address.isNotEmpty
-                    ? 'Kec. $kecamatan • $address'
-                    : 'Kec. $kecamatan')
+                      ? 'Kec. $kecamatan • $address'
+                      : 'Kec. $kecamatan')
                 : (address.isNotEmpty ? address : 'Kota Batam');
 
             return SafeArea(
@@ -3244,8 +3414,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.primary
-                                        .withValues(alpha: 0.1),
+                                    color: AppColors.primary.withValues(
+                                      alpha: 0.1,
+                                    ),
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Text(
@@ -3685,7 +3856,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
       final Map<int, _OsmSegmentMetric> directPairResults = {};
       if (validIndices.length >= 2) {
         final coordPath = validIndices
-            .map((idx) => '${waypoints[idx]!.longitude},${waypoints[idx]!.latitude}')
+            .map(
+              (idx) =>
+                  '${waypoints[idx]!.longitude},${waypoints[idx]!.latitude}',
+            )
             .join(';');
 
         try {
@@ -3709,8 +3883,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                   final toIdx = validIndices[j + 1];
                   // Simpan hanya untuk pasangan berurutan langsung
                   if (toIdx == fromIdx + 1) {
-                    final dist = (legs[j]['distance'] as num?)?.toDouble() ?? 0.0;
-                    final dur = (legs[j]['duration'] as num?)?.toDouble() ?? 0.0;
+                    final dist =
+                        (legs[j]['distance'] as num?)?.toDouble() ?? 0.0;
+                    final dur =
+                        (legs[j]['duration'] as num?)?.toDouble() ?? 0.0;
                     directPairResults[fromIdx] = _OsmSegmentMetric(
                       durationText: _formatDuration(dur),
                       distanceText: _formatDistance(dist),
@@ -3780,8 +3956,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
       if (matchingDays.isNotEmpty) {
         final matchedDay = matchingDays.first;
         final dayDate = matchedDay.tanggal ?? _getDateForDay(dayIndex);
-        final dayItems =
-            matchedDay.itemPerjalanan.take(_maxItemsPerDay).toList();
+        final dayItems = matchedDay.itemPerjalanan
+            .take(_maxItemsPerDay)
+            .toList();
 
         if (dayItems.isNotEmpty) {
           return dayItems.map((item) {
@@ -3867,10 +4044,11 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                   .toList();
             }
 
-            final openingHours = ItemPerjalananModel.formatOpeningHoursForWeekday(
-              schedules,
-              dayDate.weekday,
-            );
+            final openingHours =
+                ItemPerjalananModel.formatOpeningHoursForWeekday(
+                  schedules,
+                  dayDate.weekday,
+                );
             final openingHoursDetail =
                 ItemPerjalananModel.formatAllOpeningHours(schedules);
             final isClosed = openingHours.toLowerCase().startsWith('tutup');
@@ -3895,12 +4073,13 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
               if (pickerFotos is List) {
                 for (final f in pickerFotos) {
                   if (f is Map) {
-                    final u = (f['link_photo'] ??
-                            f['url_foto_destinasi'] ??
-                            f['url_foto_restoran'] ??
-                            f['foto'])
-                        ?.toString()
-                        .trim();
+                    final u =
+                        (f['link_photo'] ??
+                                f['url_foto_destinasi'] ??
+                                f['url_foto_restoran'] ??
+                                f['foto'])
+                            ?.toString()
+                            .trim();
                     if (u != null && u.isNotEmpty && !rawPaths.contains(u)) {
                       rawPaths.add(u);
                     }
@@ -3924,11 +4103,12 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                 .where((list) => list.isNotEmpty)
                 .toList();
 
-            final rawDesc = (item.destinasi?['deskripsi'] ??
-                    matchedPickerDest?['desc'] ??
-                    '')
-                .toString()
-                .trim();
+            final rawDesc =
+                (item.destinasi?['deskripsi'] ??
+                        matchedPickerDest?['desc'] ??
+                        '')
+                    .toString()
+                    .trim();
 
             final categories = <String>[...item.categoryNames];
             if (categories.isEmpty && matchedPickerDest != null) {
@@ -3936,15 +4116,18 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
               if (rawKats is List) {
                 for (final k in rawKats) {
                   final name = k is Map
-                      ? (k['nama_kategori'] ?? k['name'] ?? '').toString().trim()
+                      ? (k['nama_kategori'] ?? k['name'] ?? '')
+                            .toString()
+                            .trim()
                       : k.toString().trim();
                   if (name.isNotEmpty && !categories.contains(name)) {
                     categories.add(name);
                   }
                 }
               }
-              final singleKat =
-                  (matchedPickerDest['category'] ?? '').toString().trim();
+              final singleKat = (matchedPickerDest['category'] ?? '')
+                  .toString()
+                  .trim();
               if (singleKat.isNotEmpty && !categories.contains(singleKat)) {
                 categories.add(singleKat);
               }
@@ -3978,19 +4161,24 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                 : (matchedPickerDest?['type_food'] ?? '').toString().trim();
             final subtitle = isRestaurant
                 ? (typeFood.isNotEmpty
-                    ? 'Kuliner $typeFood • Batam'
-                    : 'Kuliner Kota Batam')
+                      ? 'Kuliner $typeFood • Batam'
+                      : 'Kuliner Kota Batam')
                 : 'Destinasi Wisata Kota Batam';
             final primaryCategory = categories.isNotEmpty
                 ? categories.first
                 : (kategori.isNotEmpty ? kategori : item.type);
-            final thirdValue =
-                isRestaurant && typeFood.isNotEmpty ? typeFood : primaryCategory;
+            final thirdValue = isRestaurant && typeFood.isNotEmpty
+                ? typeFood
+                : primaryCategory;
+
+            final coords = _resolveItemLatLng(item);
 
             return {
               'id_item': item.idItem,
               'destination_id': item.destinasiId,
               'isRestaurant': isRestaurant,
+              'latitude': coords?.latitude,
+              'longitude': coords?.longitude,
               'emoji': emoji,
               'timeOfDay': timeOfDay,
               'timeSlot': visitSchedule,
@@ -4155,10 +4343,7 @@ class _DestinationPhotoCarouselState extends State<_DestinationPhotoCarousel> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(
-              widget.fallbackEmoji,
-              style: const TextStyle(fontSize: 28),
-            ),
+            Text(widget.fallbackEmoji, style: const TextStyle(fontSize: 28)),
             const SizedBox(height: 4),
             Text(
               'Belum ada foto',
@@ -4204,8 +4389,9 @@ class _DestinationPhotoCarouselState extends State<_DestinationPhotoCarousel> {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor:
-                                AlwaysStoppedAnimation(AppColors.primary),
+                            valueColor: AlwaysStoppedAnimation(
+                              AppColors.primary,
+                            ),
                           ),
                         ),
                       ),
