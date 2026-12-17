@@ -23,14 +23,12 @@ class Penginapan extends Model
         'longitude',
         'deskripsi',
         'link_on_maps',
-        'harga_penginapan',
         'type_penginapan',
     ];
 
     protected $casts = [
         'latitude' => 'float',
         'longitude' => 'float',
-        'harga_penginapan' => 'decimal:2',
     ];
 
     public function kecamatan()
@@ -45,6 +43,11 @@ class Penginapan extends Model
     public function fotoDestinasis()
     {
         return $this->morphMany(FotoDestinasi::class, 'destinasi');
+    }
+
+    public function linkWebsites()
+    {
+        return $this->morphMany(LinkWebsite::class, 'destinasi');
     }
 
     public function kategoris()

@@ -46,6 +46,11 @@ class Wisata extends Model
         return $this->morphMany(FotoDestinasi::class, 'destinasi');
     }
 
+    public function linkWebsites()
+    {
+        return $this->morphMany(LinkWebsite::class, 'destinasi');
+    }
+
     public function kategoris()
     {
         return $this->morphToMany(

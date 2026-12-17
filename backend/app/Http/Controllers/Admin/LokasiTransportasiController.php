@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\HandlesLinkWebsites;
 use App\Http\Controllers\Controller;
 use App\Models\Fasilitas;
 use App\Models\FotoDestinasi;
@@ -16,6 +17,7 @@ use Illuminate\Support\Str;
 
 class LokasiTransportasiController extends Controller
 {
+    use HandlesLinkWebsites;
     public function index(Request $request)
     {
         $admin = Auth::user();
@@ -74,7 +76,7 @@ class LokasiTransportasiController extends Controller
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'nama_lokasi' => ['required', 'string', 'max:255',],
             'id_kecamatan' => ['required', 'integer', 'exists:kecamatan,id_kecamatan',],
             'type_lokasi' => ['required', 'in:Bandara,Pelabuhan,Terminal Bus,Stasiun'],
@@ -88,7 +90,7 @@ class LokasiTransportasiController extends Controller
             'fasilitas.*' => ['required', 'integer', 'distinct', 'exists:fasilitas,id_fasilitas',],
             'foto_destinasi' => ['nullable', 'array', 'max:10',],
             'foto_destinasi.*' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:5120',],
-        ], [
+        ], $this->linkWebsiteValidationRules()), array_merge([
             'nama_lokasi.required' => 'Nama lokasi wajib diisi.',
             'id_kecamatan.required' => 'Kecamatan wajib dipilih.',
             'id_kecamatan.exists' => 'Kecamatan yang dipilih tidak valid.',
@@ -109,7 +111,7 @@ class LokasiTransportasiController extends Controller
             'foto_destinasi.*.image' => 'File harus berupa gambar.',
             'foto_destinasi.*.mimes' => 'Format foto harus JPG, JPEG, atau PNG.',
             'foto_destinasi.*.max' => 'Ukuran setiap foto maksimal 5 MB.',
-        ]);
+        ], $this->linkWebsiteValidationMessages()));
 
         $storedPaths = [];
 
@@ -161,6 +163,9 @@ class LokasiTransportasiController extends Controller
                         'link_photo' => $path,
                     ]);
                 }
+
+                // Simpan/sinkronisasi link website.
+                $this->syncLinkWebsites($lokasi_transportasi, $validated['link_websites'] ?? []);
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($storedPaths);
@@ -189,6 +194,7 @@ class LokasiTransportasiController extends Controller
             'kecamatan',
             'fotoDestinasis',
             'fasilitas',
+            'linkWebsites',
         ])->findOrFail($id);
 
         $kecamatan = Kecamatan::all();
@@ -196,6 +202,7 @@ class LokasiTransportasiController extends Controller
         $fasilitas = Fasilitas::orderBy('nama_fasilitas')->get();
 
         $fotoDestinasi = $lokasi_transportasi->fotoDestinasis;
+        $linkWebsites = $lokasi_transportasi->linkWebsites;
         $selectedFasilitas = old(
             'fasilitas',
             $lokasi_transportasi->fasilitas
@@ -209,6 +216,7 @@ class LokasiTransportasiController extends Controller
                 'lokasi_transportasi',
                 'kecamatan',
                 'fotoDestinasi',
+                'linkWebsites',
                 'selectedFasilitas',
                 'fasilitas',
             )
@@ -222,7 +230,7 @@ class LokasiTransportasiController extends Controller
     {
         $lokasi_transportasi = LokasiTransportasi::findOrFail($id);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'nama_lokasi' => ['required', 'string', 'max:255',],
             'id_kecamatan' => ['required', 'integer', 'exists:kecamatan,id_kecamatan',],
             'type_lokasi' => ['required', 'in:Bandara,Pelabuhan,Terminal Bus,Stasiun'],
@@ -236,7 +244,7 @@ class LokasiTransportasiController extends Controller
             'fasilitas.*' => ['required', 'integer', 'distinct', 'exists:fasilitas,id_fasilitas',],
             'foto_destinasi' => ['nullable', 'array', 'max:10',],
             'foto_destinasi.*' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:5120',],
-        ], [
+        ], $this->linkWebsiteValidationRules()), array_merge([
             'nama_lokasi.required' => 'Nama lokasi wajib diisi.',
             'id_kecamatan.required' => 'Kecamatan wajib dipilih.',
             'id_kecamatan.exists' => 'Kecamatan yang dipilih tidak valid.',
@@ -257,7 +265,7 @@ class LokasiTransportasiController extends Controller
             'foto_destinasi.*.image' => 'File harus berupa gambar.',
             'foto_destinasi.*.mimes' => 'Format foto harus JPG, JPEG, atau PNG.',
             'foto_destinasi.*.max' => 'Ukuran setiap foto maksimal 5 MB.',
-        ]);
+        ], $this->linkWebsiteValidationMessages()));
 
         $storedPaths = [];
 
@@ -311,6 +319,9 @@ class LokasiTransportasiController extends Controller
                         'link_photo' => $path,
                     ]);
                 }
+
+                // Simpan/sinkronisasi link website.
+                $this->syncLinkWebsites($lokasi_transportasi, $validated['link_websites'] ?? []);
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($storedPaths);
@@ -354,8 +365,9 @@ class LokasiTransportasiController extends Controller
                     $foto->delete();
                 }
 
-                // 2. Putus relasi kategori dan fasilitas.
+                // 2. Putus relasi kategori, fasilitas, dan hapus link website.
                 $lokasi_transportasi->fasilitas()->detach();
+                $lokasi_transportasi->linkWebsites()->delete();
 
                 // 3. Hapus data lokasi.
                 $lokasi_transportasi->delete();

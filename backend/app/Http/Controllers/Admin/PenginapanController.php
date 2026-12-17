@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\HandlesLinkWebsites;
 use App\Http\Controllers\Controller;
 use App\Models\Fasilitas;
 use App\Models\FotoDestinasi;
@@ -16,6 +17,7 @@ use Illuminate\Support\Str;
 
 class PenginapanController extends Controller
 {
+    use HandlesLinkWebsites;
     /**
      * Menampilkan daftar penginapan.
      */
@@ -86,11 +88,10 @@ class PenginapanController extends Controller
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'nama_penginapan' => ['required', 'string', 'max:255',],
             'id_kecamatan' => ['required', 'integer', 'exists:kecamatan,id_kecamatan',],
             'type_penginapan' => ['required', 'in:Hotel,Resort,Villa,Guest House,Hostel,Homestay',],
-            'harga_penginapan' => ['nullable', 'numeric', 'min:0',],
             'alamat_detail_penginapan' => ['required', 'string',],
             'latitude' => ['required', 'numeric', 'between:-90,90',],
             'longitude' => ['required', 'numeric', 'between:-180,180',],
@@ -102,13 +103,12 @@ class PenginapanController extends Controller
             'fasilitas.*' => ['required', 'integer', 'distinct', 'exists:fasilitas,id_fasilitas',],
             'foto_destinasi' => ['nullable', 'array', 'max:10',],
             'foto_destinasi.*' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:5120',],
-        ], [
+        ], $this->linkWebsiteValidationRules()), array_merge([
             'nama_penginapan.required' => 'Nama penginapan wajib diisi.',
             'id_kecamatan.required' => 'Kecamatan wajib dipilih.',
             'id_kecamatan.exists' => 'Kecamatan yang dipilih tidak valid.',
             'type_penginapan.required' => 'Tipe penginapan wajib dipilih.',
             'type_penginapan.in' => 'Tipe penginapan yang dipilih tidak valid.',
-            'harga_penginapan.numeric' => 'Harga penginapan harus berupa angka.',
             'alamat_detail_penginapan.required' => 'Alamat penginapan wajib diisi.',
             'latitude.required' => 'Latitude wajib diisi.',
             'latitude.numeric' => 'Latitude harus berupa angka.',
@@ -126,7 +126,7 @@ class PenginapanController extends Controller
             'foto_destinasi.*.image' => 'File harus berupa gambar.',
             'foto_destinasi.*.mimes' => 'Format foto harus JPG, JPEG, atau PNG.',
             'foto_destinasi.*.max' => 'Ukuran setiap foto maksimal 5 MB.',
-        ]);
+        ], $this->linkWebsiteValidationMessages()));
 
         $storedPaths = [];
 
@@ -143,8 +143,6 @@ class PenginapanController extends Controller
                     'longitude' => $validated['longitude'],
                     'link_on_maps' =>
                         $validated['link_on_maps'] ?? null,
-                    'harga_penginapan' =>
-                        $validated['harga_penginapan'] ?? null,
                     'type_penginapan' => $validated['type_penginapan'],
                     'deskripsi' => $validated['deskripsi'] ?? null,
                 ]);
@@ -184,6 +182,9 @@ class PenginapanController extends Controller
                         'link_photo' => $path,
                     ]);
                 }
+
+                // 5. Simpan/sinkronisasi link website.
+                $this->syncLinkWebsites($penginapan, $validated['link_websites'] ?? []);
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($storedPaths);
@@ -213,6 +214,7 @@ class PenginapanController extends Controller
             'fotoDestinasis',
             'kategoris',
             'fasilitas',
+            'linkWebsites',
         ])->findOrFail($id);
 
         $kecamatan = Kecamatan::all();
@@ -239,6 +241,7 @@ class PenginapanController extends Controller
         );
 
         $fotoDestinasi = $penginapan->fotoDestinasis;
+        $linkWebsites = $penginapan->linkWebsites;
 
         return view(
             'admin.penginapan.form-penginapan',
@@ -249,7 +252,8 @@ class PenginapanController extends Controller
                 'fasilitas',
                 'selectedCategories',
                 'selectedFasilitas',
-                'fotoDestinasi'
+                'fotoDestinasi',
+                'linkWebsites'
             )
         );
     }
@@ -261,11 +265,10 @@ class PenginapanController extends Controller
     {
         $penginapan = Penginapan::findOrFail($id);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'nama_penginapan' => ['required', 'string', 'max:255',],
             'id_kecamatan' => ['required', 'integer', 'exists:kecamatan,id_kecamatan',],
             'type_penginapan' => ['required', 'in:Hotel,Resort,Villa,Guest House,Hostel,Homestay',],
-            'harga_penginapan' => ['nullable', 'numeric', 'min:0',],
             'alamat_detail_penginapan' => ['required', 'string',],
             'latitude' => ['required', 'numeric', 'between:-90,90',],
             'longitude' => ['required', 'numeric', 'between:-180,180',],
@@ -277,13 +280,12 @@ class PenginapanController extends Controller
             'fasilitas.*' => ['required', 'integer', 'distinct', 'exists:fasilitas,id_fasilitas',],
             'foto_destinasi' => ['nullable', 'array', 'max:10',],
             'foto_destinasi.*' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:5120',],
-        ], [
+        ], $this->linkWebsiteValidationRules()), array_merge([
             'nama_penginapan.required' => 'Nama penginapan wajib diisi.',
             'id_kecamatan.required' => 'Kecamatan wajib dipilih.',
             'id_kecamatan.exists' => 'Kecamatan yang dipilih tidak valid.',
             'type_penginapan.required' => 'Tipe penginapan wajib dipilih.',
             'type_penginapan.in' => 'Tipe penginapan yang dipilih tidak valid.',
-            'harga_penginapan.numeric' => 'Harga penginapan harus berupa angka.',
             'alamat_detail_penginapan.required' => 'Alamat penginapan wajib diisi.',
             'latitude.required' => 'Latitude wajib diisi.',
             'latitude.numeric' => 'Latitude harus berupa angka.',
@@ -301,7 +303,7 @@ class PenginapanController extends Controller
             'foto_destinasi.*.image' => 'File harus berupa gambar.',
             'foto_destinasi.*.mimes' => 'Format foto harus JPG, JPEG, atau PNG.',
             'foto_destinasi.*.max' => 'Ukuran setiap foto maksimal 5 MB.',
-        ]);
+        ], $this->linkWebsiteValidationMessages()));
 
         $storedPaths = [];
 
@@ -317,8 +319,6 @@ class PenginapanController extends Controller
                     'longitude' => $validated['longitude'],
                     'link_on_maps' =>
                         $validated['link_on_maps'] ?? null,
-                    'harga_penginapan' =>
-                        $validated['harga_penginapan'] ?? null,
                     'type_penginapan' => $validated['type_penginapan'],
                     'deskripsi' => $validated['deskripsi'] ?? null,
                 ]);
@@ -358,6 +358,9 @@ class PenginapanController extends Controller
                         'link_photo' => $path,
                     ]);
                 }
+
+                // 5. Simpan/sinkronisasi link website.
+                $this->syncLinkWebsites($penginapan, $validated['link_websites'] ?? []);
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($storedPaths);
@@ -403,9 +406,10 @@ class PenginapanController extends Controller
                     $foto->delete();
                 }
 
-                // 2. Putus relasi kategori dan fasilitas.
+                // 2. Putus relasi kategori, fasilitas, dan hapus link website.
                 $penginapan->kategoris()->detach();
                 $penginapan->fasilitas()->detach();
+                $penginapan->linkWebsites()->delete();
 
                 // 3. Hapus data penginapan.
                 $penginapan->delete();

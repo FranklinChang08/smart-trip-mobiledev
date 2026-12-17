@@ -101,27 +101,6 @@
                     </div>
 
                     <div class="md:col-span-2">
-                        <label for="harga_penginapan" class="block text-sm font-semibold text-textPrimary mb-1.5">
-                            Estimasi Harga per Malam (Rp)
-                        </label>
-                        <div class="relative">
-                            <span
-                                class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm text-textSecondary font-medium">Rp</span>
-                            <input id="harga_penginapan" type="number" name="harga_penginapan"
-                                value="{{ old('harga_penginapan', $penginapan->harga_penginapan ?? '') }}" min="0"
-                                placeholder="750000" @class([
-                                    'w-full pl-11 pr-4 py-2.5 bg-background border rounded-lg text-sm text-textPrimary focus:outline-none focus:ring-2 transition-all',
-                                    'border-red-500 ring-1 ring-red-500/20 focus:ring-red-500' => $errors->has(
-                                        'harga_penginapan'),
-                                    'border-border focus:ring-primary' => !$errors->has('harga_penginapan'),
-                                ])>
-                        </div>
-                        @error('harga_penginapan')
-                            <p class="text-xs text-red-600 mt-1.5 ml-1 font-medium" role="alert">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div class="md:col-span-2">
                         <label for="alamat_detail_penginapan" class="block text-sm font-semibold text-textPrimary mb-1.5">
                             Alamat Detail <span class="text-red-500">*</span>
                         </label>
@@ -213,6 +192,8 @@
 
             <x-fasilitas-selection :all-fasilitas="$fasilitas ?? []" :selected-fasilitas="$selectedFasilitas ?? []" title="Fasilitas Penginapan (Opsional)"
                 accent="primary" />
+
+            <x-link-website :initial-data="$linkWebsites ?? []" title="Link Website Penginapan (Opsional)" accent="primary" />
 
             <x-upload-foto :is-edit="$isEdit" :foto-destinasi="$fotoDestinasi ?? []" :destinasi="$penginapan ?? []" />
 

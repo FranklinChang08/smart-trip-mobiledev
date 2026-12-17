@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\HandlesLinkWebsites;
 use App\Http\Controllers\Controller;
 use App\Models\Fasilitas;
 use App\Models\FotoDestinasi;
@@ -18,6 +19,7 @@ use Throwable;
 
 class RestoranController extends Controller
 {
+    use HandlesLinkWebsites;
     public function index(Request $request)
     {
         $admin = Auth::user();
@@ -57,7 +59,7 @@ class RestoranController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'nama_restoran' => ['required', 'string', 'max:255'],
             'id_kecamatan' => [
                 'required',
@@ -119,7 +121,7 @@ class RestoranController extends Controller
                 'mimes:jpg,jpeg,png',
                 'max:5120',
             ],
-        ], [
+        ], $this->linkWebsiteValidationRules()), array_merge([
             'nama_restoran.required' => 'Nama restoran wajib diisi.',
             'nama_restoran.max' => 'Nama restoran maksimal 255 karakter.',
             'id_kecamatan.required' => 'Kecamatan wajib dipilih.',
@@ -152,7 +154,7 @@ class RestoranController extends Controller
             'foto_destinasi.*.image' => 'File harus berupa gambar.',
             'foto_destinasi.*.mimes' => 'Format foto harus JPG, JPEG, atau PNG.',
             'foto_destinasi.*.max' => 'Ukuran setiap foto maksimal 5 MB.',
-        ]);
+        ], $this->linkWebsiteValidationMessages()));
 
 
         $storedPaths = [];
@@ -212,6 +214,9 @@ class RestoranController extends Controller
                         'link_photo' => $path,
                     ]);
                 }
+
+                // 6. Simpan link website jika ada
+                $this->syncLinkWebsites($restoran, $validated['link_websites'] ?? []);
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($storedPaths);
@@ -229,7 +234,7 @@ class RestoranController extends Controller
 
     public function show($id)
     {
-        $restoran = Restoran::with('fotoDestinasis', 'jamOperasis', 'kategoris', 'fasilitas')->findOrFail($id);
+        $restoran = Restoran::with('fotoDestinasis', 'jamOperasis', 'kategoris', 'fasilitas', 'linkWebsites')->findOrFail($id);
         $kecamatan = Kecamatan::all();
         $categories = Kategori::where('jenis_kategori', 'restoran')->get();
         $fasilitas = Fasilitas::orderBy('nama_fasilitas')->get();
@@ -244,6 +249,7 @@ class RestoranController extends Controller
         $selectedFasilitas = old('fasilitas', $restoran->fasilitas->pluck('id_fasilitas')->toArray());
         $jamOperasional = $restoran->jamOperasis ?? [];
         $fotoDestinasi = $restoran->fotoDestinasis;
+        $linkWebsites = $restoran->linkWebsites;
 
         return view('admin.restoran.form-restoran', compact(
             'restoran',
@@ -253,7 +259,8 @@ class RestoranController extends Controller
             'selectedCategories',
             'selectedFasilitas',
             'jamOperasional',
-            'fotoDestinasi'
+            'fotoDestinasi',
+            'linkWebsites'
         ));
     }
 
@@ -261,7 +268,7 @@ class RestoranController extends Controller
     {
         $restoran = Restoran::findOrFail($id);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'nama_restoran' => ['required', 'string', 'max:255'],
             'id_kecamatan' => [
                 'required',
@@ -323,7 +330,7 @@ class RestoranController extends Controller
                 'mimes:jpg,jpeg,png',
                 'max:5120',
             ],
-        ], [
+        ], $this->linkWebsiteValidationRules()), array_merge([
             'nama_restoran.required' => 'Nama restoran wajib diisi.',
             'nama_restoran.max' => 'Nama restoran maksimal 255 karakter.',
             'id_kecamatan.required' => 'Kecamatan wajib dipilih.',
@@ -356,7 +363,7 @@ class RestoranController extends Controller
             'foto_destinasi.*.image' => 'File harus berupa gambar.',
             'foto_destinasi.*.mimes' => 'Format foto harus JPG, JPEG, atau PNG.',
             'foto_destinasi.*.max' => 'Ukuran setiap foto maksimal 5 MB.',
-        ]);
+        ], $this->linkWebsiteValidationMessages()));
 
         $storedPaths = [];
 
@@ -416,6 +423,9 @@ class RestoranController extends Controller
                         ]);
                     }
                 }
+
+                // 6. Sinkronisasi link website
+                $this->syncLinkWebsites($restoran, $validated['link_websites'] ?? []);
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($storedPaths);
@@ -471,6 +481,9 @@ class RestoranController extends Controller
             }
             if (method_exists($restoran, 'fasilitas')) {
                 $restoran->fasilitas()->detach();
+            }
+            if (method_exists($restoran, 'linkWebsites')) {
+                $restoran->linkWebsites()->delete();
             }
 
             // 4. Hapus data utama restoran

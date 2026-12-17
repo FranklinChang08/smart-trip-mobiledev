@@ -45,6 +45,11 @@ class LokasiTransportasi extends Model
         return $this->morphMany(FotoDestinasi::class, 'destinasi');
     }
 
+    public function linkWebsites()
+    {
+        return $this->morphMany(LinkWebsite::class, 'destinasi');
+    }
+
     public function fasilitas()
     {
         return $this->morphToMany(
