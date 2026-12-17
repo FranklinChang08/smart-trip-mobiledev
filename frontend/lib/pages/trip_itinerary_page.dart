@@ -459,6 +459,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
               // Estimasi anggaran harian
               _buildDailyBudgetSummaryCard(),
+
+              // Tombol Lihat Rute Perjalanan Keseluruhan di Peta OSM
+              _buildFullOsmRouteButton(),
             ],
 
             const SizedBox(height: 40),
@@ -2827,6 +2830,44 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFullOsmRouteButton() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: SizedBox(
+        width: double.infinity,
+        child: ElevatedButton.icon(
+          onPressed: () {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Integrasi rute keseluruhan itinerary ke peta.',
+                ),
+                duration: Duration(seconds: 2),
+              ),
+            );
+          },
+          icon: const Icon(Icons.alt_route_rounded, size: 20),
+          label: const Text(
+            'Lihat Rute ',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF0F766E),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            elevation: 0,
+          ),
+        ),
       ),
     );
   }
