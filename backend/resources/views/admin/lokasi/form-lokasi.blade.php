@@ -167,6 +167,8 @@
 
             <x-fasilitas-selection :all-fasilitas="$fasilitas ?? []" :selected-fasilitas="$selectedFasilitas ?? []" />
 
+            <x-link-website :initial-data="$linkWebsites ?? []" title="Link Website Lokasi Transportasi (Opsional)" accent="primary" />
+
             <x-upload-foto :is-edit="$isEdit" :foto-destinasi="$fotoDestinasi ?? []" :destinasi="$lokasi_transportasi ?? []" />
 
             <div class="flex justify-end gap-3">

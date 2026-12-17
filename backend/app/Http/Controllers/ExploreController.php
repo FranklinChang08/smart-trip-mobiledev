@@ -222,7 +222,7 @@ class ExploreController extends Controller
                 'latitude' => $item->latitude,
                 'longitude' => $item->longitude,
                 'deskripsi' => $item->deskripsi,
-                'harga' => $item->harga_penginapan,
+                'harga' => null,
                 'link_on_maps' => $item->link_on_maps,
                 'is_quick' => str_contains(strtolower($item->nama_penginapan), 'harris') || str_contains(strtolower($item->nama_penginapan), 'aston'),
                 'quick_label' => Str::limit($item->nama_penginapan, 18),

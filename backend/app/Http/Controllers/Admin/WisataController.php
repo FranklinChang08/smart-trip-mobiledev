@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\HandlesLinkWebsites;
 use App\Http\Controllers\Controller;
 use App\Models\FotoDestinasi;
 use App\Models\JamOperasi;
@@ -17,6 +18,7 @@ use Throwable;
 
 class WisataController extends Controller
 {
+    use HandlesLinkWebsites;
     public function index(Request $request)
     {
         $admin = Auth::user();
@@ -57,7 +59,7 @@ class WisataController extends Controller
         // 1. Validasi data yang dikirim dari form.
         // Jika masih dalam tahap debugging, dd() bisa dilepas jika sudah siap
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'nama_wisata' => ['required', 'string', 'max:255'],
 
             'id_kecamatan' => [
@@ -120,7 +122,7 @@ class WisataController extends Controller
                 'mimes:jpg,jpeg,png',
                 'max:5120',
             ],
-        ], [
+        ], $this->linkWebsiteValidationRules()), array_merge([
             'nama_wisata.required' => 'Nama wisata wajib diisi.',
             'nama_wisata.max' => 'Nama wisata maksimal 255 karakter.',
 
@@ -163,7 +165,7 @@ class WisataController extends Controller
                 'Format foto harus JPG, JPEG, atau PNG.',
             'foto_destinasi.*.max' =>
                 'Ukuran setiap foto maksimal 5 MB.',
-        ]);
+        ], $this->linkWebsiteValidationMessages()));
 
         // 4. Siapkan daftar file untuk cleanup jika transaksi gagal.
         $storedPaths = [];
@@ -226,6 +228,9 @@ class WisataController extends Controller
                         'link_photo' => $path,
                     ]);
                 }
+
+                // Simpan link website jika ada.
+                $this->syncLinkWebsites($wisata, $validated['link_websites'] ?? []);
             });
         } catch (\Throwable $e) {
             // Database rollback tidak menghapus file secara otomatis.
@@ -246,7 +251,7 @@ class WisataController extends Controller
     public function show($id)
     {
         // Cari data wisata berdasarkan primary key (misal: id_wisata) beserta relasi fotonya
-        $wisata = Wisata::with('fotoDestinasis', 'jamOperasis', 'kategoris')->findOrFail($id);
+        $wisata = Wisata::with('fotoDestinasis', 'jamOperasis', 'kategoris', 'linkWebsites')->findOrFail($id);
 
         // Ambil data pendukung untuk dropdown/pilihan di form
         $kecamatan = Kecamatan::all(); // Sesuaikan dengan model wilayah Anda$categories = Category::all(); // Ambil semua daftar kategori yang tersedia
@@ -264,6 +269,7 @@ class WisataController extends Controller
 
         // Data foto wisata yang sudah tersimpan sebelumnya
         $fotoDestinasi = $wisata->fotoDestinasis;
+        $linkWebsites = $wisata->linkWebsites;
         $categories = Kategori::all();
 
         return view('admin.wisata.form-wisata', compact(
@@ -272,7 +278,8 @@ class WisataController extends Controller
             'categories',
             'selectedCategories',
             'jamOperasional',
-            'fotoDestinasi'
+            'fotoDestinasi',
+            'linkWebsites'
         ));
     }
 
@@ -286,7 +293,7 @@ class WisataController extends Controller
 
         // 1. Validasi data yang dikirim dari form.
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'nama_wisata' => ['required', 'string', 'max:255'],
 
             'id_kecamatan' => [
@@ -349,7 +356,7 @@ class WisataController extends Controller
                 'mimes:jpg,jpeg,png',
                 'max:5120',
             ],
-        ], [
+        ], $this->linkWebsiteValidationRules()), array_merge([
             'nama_wisata.required' => 'Nama wisata wajib diisi.',
             'nama_wisata.max' => 'Nama wisata maksimal 255 karakter.',
 
@@ -391,7 +398,7 @@ class WisataController extends Controller
                 'Format foto harus JPG, JPEG, atau PNG.',
             'foto_destinasi.*.max' =>
                 'Ukuran setiap foto maksimal 5 MB.',
-        ]);
+        ], $this->linkWebsiteValidationMessages()));
 
 
         // Siapkan daftar file untuk cleanup jika transaksi gagal.
@@ -456,6 +463,9 @@ class WisataController extends Controller
                         ]);
                     }
                 }
+
+                // 5. Sinkronisasi link website.
+                $this->syncLinkWebsites($wisata, $validated['link_websites'] ?? []);
             });
         } catch (\Throwable $e) {
             // Rollback file baru yang sempat ter-upload jika database gagal commit.
@@ -575,6 +585,10 @@ class WisataController extends Controller
             // 4. Putus/Hapus relasi kategori di tabel pivot (jika menggunakan Many-to-Many)
             if (method_exists($wisata, 'kategoris')) {
                 $wisata->kategoris()->detach();
+            }
+
+            if (method_exists($wisata, 'linkWebsites')) {
+                $wisata->linkWebsites()->delete();
             }
 
             // 5. Hapus data utama wisata

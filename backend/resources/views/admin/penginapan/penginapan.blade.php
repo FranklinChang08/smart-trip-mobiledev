@@ -79,7 +79,6 @@
                             <th class="p-4">Foto</th>
                             <th class="p-4 min-w-[220px]">Nama &amp; Lokasi Tempat</th>
                             <th class="p-4 min-w-[140px]">Kategori</th>
-                            <th class="p-4">Harga</th>
                             <th class="p-4">Longitude, Latitude</th>
                             <th class="p-4 text-center">Aksi</th>
                         </tr>
@@ -130,9 +129,6 @@
                                         @endforelse
                                     </div>
                                 </td>
-                                <td class="p-4 font-medium">
-                                    Rp{{ number_format($penginapan->harga_tiket_masuk ?? 0, 0, ',', '.') }}
-                                </td>
                                 <td class="p-4 text-xs font-mono text-textSecondary">
                                     {{ $penginapan->longitude }}° E, {{ $penginapan->latitude }}° S
                                 </td>
@@ -168,7 +164,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" class="p-6 text-center text-textSecondary italic">
+                                <td colspan="7" class="p-6 text-center text-textSecondary italic">
                                     Belum ada data tempat penginapan yang tersedia.
                                 </td>
                             </tr>

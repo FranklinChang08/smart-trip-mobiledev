@@ -229,6 +229,9 @@
             {{-- Jam operasional --}}
             <x-jam-operasional :initial-data="$jamOperasional ?? []" />
 
+            {{-- Link Website --}}
+            <x-link-website :initial-data="$linkWebsites ?? []" title="Link Website Restoran (Opsional)" accent="orange" />
+
             {{-- Upload Foto --}}
             <x-upload-foto :is-edit="$isEdit" :foto-destinasi="$fotoDestinasi ?? []" :destinasi="$restoran ?? []" />
 
