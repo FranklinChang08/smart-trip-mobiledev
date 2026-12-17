@@ -1,22 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:frontend/components/app_notification.dart';
 import 'package:frontend/components/font/bebas_neue_font.dart';
 import 'package:frontend/components/font/manrope_font.dart';
+import 'package:frontend/components/google_button/google_web_button_stub.dart'
+    if (dart.library.js_interop) 'package:frontend/components/google_button/google_web_button_web.dart';
 import 'package:frontend/components/text_field_v1.dart';
 import 'package:frontend/core/theme/app_colors.dart';
+import 'package:frontend/pages/home_page.dart';
 import 'package:frontend/pages/login_page.dart';
 import 'package:frontend/services/auth/register_services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:google_sign_in_web/web_only.dart' as google_web;
-
-import 'package:frontend/pages/home_page.dart';
 import 'package:frontend/services/auth_service.dart' as google_auth;
+import 'package:google_sign_in/google_sign_in.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -355,9 +354,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(width: 10),
-
                     BebasNeueFont(
                       'Smart',
                       style: const TextStyle(
@@ -365,7 +362,6 @@ class _RegisterPageState extends State<RegisterPage> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-
                     BebasNeueFont(
                       'Trip',
                       style: const TextStyle(
@@ -378,18 +374,9 @@ class _RegisterPageState extends State<RegisterPage> {
                 ),
               ],
             ),
-
             MouseRegion(
-              onEnter: (_) {
-                setState(() {
-                  isBellHovered = true;
-                });
-              },
-              onExit: (_) {
-                setState(() {
-                  isBellHovered = false;
-                });
-              },
+              onEnter: (_) => setState(() => isBellHovered = true),
+              onExit: (_) => setState(() => isBellHovered = false),
               child: Stack(
                 children: [
                   IconButton(
@@ -406,7 +393,6 @@ class _RegisterPageState extends State<RegisterPage> {
           ],
         ),
       ),
-
       body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -433,7 +419,6 @@ class _RegisterPageState extends State<RegisterPage> {
                       ],
                     ),
                   ),
-
                   Positioned(
                     bottom: 0,
                     left: 0,
@@ -472,9 +457,7 @@ class _RegisterPageState extends State<RegisterPage> {
                               fontSize: 24,
                             ),
                           ),
-
                           const SizedBox(height: 8),
-
                           ManropeFont(
                             "Masuk untuk melanjutkan perencanaan liburan dan mengakses itinerary Batam Anda.",
                           ),
@@ -484,11 +467,9 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 25),
-
               Container(
-                padding: EdgeInsets.all(16),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
@@ -513,7 +494,6 @@ class _RegisterPageState extends State<RegisterPage> {
                       },
                     ),
                     const SizedBox(height: 25),
-
                     AppTextField(
                       label: 'Alamat Email',
                       hintText: 'nama@email.com',
@@ -522,13 +502,12 @@ class _RegisterPageState extends State<RegisterPage> {
                       keyboardType: TextInputType.emailAddress,
                       errorText: emailError,
                       onChanged: (_) {
-                        if (emailError != null)
+                        if (emailError != null) {
                           setState(() => emailError = null);
+                        }
                       },
                     ),
-
                     const SizedBox(height: 25),
-
                     AppTextField(
                       label: 'Phone Number',
                       hintText: '+62 8xx xxxx xxxx',
@@ -537,13 +516,12 @@ class _RegisterPageState extends State<RegisterPage> {
                       keyboardType: TextInputType.phone,
                       errorText: phoneError,
                       onChanged: (_) {
-                        if (phoneError != null)
+                        if (phoneError != null) {
                           setState(() => phoneError = null);
+                        }
                       },
                     ),
-
                     const SizedBox(height: 25),
-
                     AppTextField(
                       label: 'Kata Sandi',
                       hintText: 'Minimal 8 karakter',
@@ -552,13 +530,12 @@ class _RegisterPageState extends State<RegisterPage> {
                       obscureText: true,
                       errorText: passwordError,
                       onChanged: (_) {
-                        if (passwordError != null)
+                        if (passwordError != null) {
                           setState(() => passwordError = null);
+                        }
                       },
                     ),
-
                     const SizedBox(height: 25),
-
                     AppTextField(
                       label: 'Konfirmasi Kata Sandi',
                       hintText: 'Ulangi kata sandi Anda',
@@ -572,9 +549,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         }
                       },
                     ),
-
                     const SizedBox(height: 30),
-
                     SizedBox(
                       width: double.infinity,
                       height: 50,
@@ -609,7 +584,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  Icon(Icons.chevron_right),
+                                  const Icon(Icons.chevron_right),
                                 ],
                               ),
                       ),
@@ -630,16 +605,8 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                   MouseRegion(
                     cursor: SystemMouseCursors.click,
-                    onEnter: (_) {
-                      setState(() {
-                        _isHovered = true;
-                      });
-                    },
-                    onExit: (_) {
-                      setState(() {
-                        _isHovered = false;
-                      });
-                    },
+                    onEnter: (_) => setState(() => _isHovered = true),
+                    onExit: (_) => setState(() => _isHovered = false),
                     child: GestureDetector(
                       onTap: () {
                         Navigator.pushReplacement(
@@ -682,9 +649,7 @@ class _RegisterPageState extends State<RegisterPage> {
                   const Expanded(child: Divider(color: AppColors.surface)),
                 ],
               ),
-
               const SizedBox(height: 30),
-
               _buildGoogleButton(),
             ],
           ),
@@ -694,29 +659,9 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Widget _buildGoogleButton() {
-    // Flutter Web
+    // Flutter Web (menggunakan conditional import)
     if (kIsWeb) {
-      return SizedBox(
-        width: double.infinity,
-        height: 48,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: IgnorePointer(
-            ignoring: _isLoading,
-            child: google_web.renderButton(
-              configuration: google_web.GSIButtonConfiguration(
-                type: google_web.GSIButtonType.standard,
-                theme: google_web.GSIButtonTheme.outline,
-                size: google_web.GSIButtonSize.large,
-                text: google_web.GSIButtonText.signupWith,
-                shape: google_web.GSIButtonShape.pill,
-                logoAlignment: google_web.GSIButtonLogoAlignment.left,
-                minimumWidth: 400,
-              ),
-            ),
-          ),
-        ),
-      );
+      return buildGoogleWebButton(isLoading: _isLoading, isRegister: true);
     }
 
     // Android

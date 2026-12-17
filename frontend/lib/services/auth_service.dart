@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -5,7 +6,6 @@ import 'package:frontend/services/api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:google_sign_in_web/web_only.dart' as google_web;
 
 class AuthResult {
   final bool success;
@@ -40,16 +40,15 @@ class AuthService {
   static const String _googleWebClientId =
       '669555711573-5su8n4ig43a7ugrqjgauucbakt99p3fd.apps.googleusercontent.com';
 
-  // Inisialisasi hanya satu kali
-  static final Future<void> _googleSignInInitialization = GoogleSignIn.instance
-      .initialize(
-        clientId: kIsWeb ? _googleWebClientId : null,
-        serverClientId: kIsWeb ? null : _googleWebClientId,
-      );
+  static Future<void>? _googleSignInInitialization;
 
-  // Dipanggil oleh LoginPage
-  static Future<void> initializeGoogleSignIn() async {
-    await _googleSignInInitialization;
+  // Dipanggil oleh LoginPage & RegisterPage (inisialisasi hanya satu kali)
+  static Future<void> initializeGoogleSignIn() {
+    _googleSignInInitialization ??= GoogleSignIn.instance.initialize(
+      clientId: kIsWeb ? _googleWebClientId : null,
+      serverClientId: kIsWeb ? null : _googleWebClientId,
+    );
+    return _googleSignInInitialization!;
   }
 
   static Future<void> saveToken(String token) async {
@@ -175,7 +174,6 @@ class AuthService {
       }
 
       final account = await googleSignIn.authenticate();
-
       final idToken = account.authentication.idToken;
 
       if (idToken == null || idToken.isEmpty) {
@@ -187,7 +185,7 @@ class AuthService {
 
       return await loginWithGoogleIdToken(idToken);
     } on GoogleSignInException catch (e) {
-      debugPrint('Google Sign-In Error: $e');
+      debugPrint('Google Sign-In Error: ${e.code} - ${e.description}');
 
       return const AuthResult(
         success: false,

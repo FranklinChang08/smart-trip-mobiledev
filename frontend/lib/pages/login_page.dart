@@ -1,21 +1,21 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:frontend/components/app_notification.dart';
 import 'package:frontend/components/font/bebas_neue_font.dart';
 import 'package:frontend/components/font/manrope_font.dart';
+import 'package:frontend/components/google_button/google_web_button_stub.dart'
+    if (dart.library.js_interop) 'package:frontend/components/google_button/google_web_button_web.dart';
 import 'package:frontend/components/text_field_v1.dart';
 import 'package:frontend/core/theme/app_colors.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../services/auth_service.dart';
 import 'home_page.dart';
 import 'profile/change_password_page.dart';
 import 'register_page.dart';
-
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:google_sign_in_web/web_only.dart' as google_web;
 
 /// Halaman Login
 class LoginPage extends StatefulWidget {
@@ -243,13 +243,6 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  void _goToRegister() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const RegisterPage()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -375,7 +368,6 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ),
-
         Positioned(
           bottom: 0,
           child: Container(
@@ -583,52 +575,17 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Widget _buildGoogleButton() {
-    // Khusus Flutter Web
-
+    // Khusus Flutter Web (menggunakan conditional import)
     if (kIsWeb) {
-      return Container(
-        width: double.infinity,
-        height: 48,
-
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: IgnorePointer(
-              ignoring: _isLoading,
-              child: google_web.renderButton(
-                configuration: google_web.GSIButtonConfiguration(
-                  type: google_web.GSIButtonType.standard,
-                  theme: google_web.GSIButtonTheme.outline,
-                  size: google_web.GSIButtonSize.large,
-                  text: google_web.GSIButtonText.signinWith,
-                  shape: google_web.GSIButtonShape.pill,
-                  logoAlignment: google_web.GSIButtonLogoAlignment.left,
-                  minimumWidth: 600,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      return buildGoogleWebButton(isLoading: _isLoading);
     }
+
     // Khusus Android
     return SizedBox(
       width: double.infinity,
       height: 48,
       child: OutlinedButton(
-        onPressed: _isLoading
-            ? null
-            : () async {
-                setState(() => _isLoading = true);
-
-                final result = await AuthService.loginWithGoogle();
-
-                if (!mounted) return;
-
-                await _completeGoogleLogin(result);
-              },
+        onPressed: _isLoading ? null : _handleGoogleLogin,
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.textPrimary,
           backgroundColor: Colors.white,
@@ -658,7 +615,6 @@ class _LoginPageState extends State<LoginPage> {
       height: 48,
       child: OutlinedButton.icon(
         onPressed: () async {
-          // Bersihkan sesi lama agar mode tamu tidak terhubung ke akun sebelumnya
           await AuthService.clearToken();
           await AuthService.clearUser();
 
@@ -698,16 +654,8 @@ class _LoginPageState extends State<LoginPage> {
         ),
         MouseRegion(
           cursor: SystemMouseCursors.click,
-          onEnter: (_) {
-            setState(() {
-              _isHovered = true;
-            });
-          },
-          onExit: (_) {
-            setState(() {
-              _isHovered = false;
-            });
-          },
+          onEnter: (_) => setState(() => _isHovered = true),
+          onExit: (_) => setState(() => _isHovered = false),
           child: GestureDetector(
             onTap: () {
               Navigator.pushReplacement(

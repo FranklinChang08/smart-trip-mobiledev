@@ -11,7 +11,7 @@ class ApiService {
       return 'http://127.0.0.1:8000/api';
     } else if (Platform.isAndroid) {
       // Gunakan 10.0.2.2 untuk Android Emulator, atau ganti ke IP LAN laptop jika pakai HP fisik
-      return 'http://10.0.2.2:8000/api';
+      return 'http://10.91.114.211:8000/api';
     } else {
       return 'http://127.0.0.1:8000/api';
     }
