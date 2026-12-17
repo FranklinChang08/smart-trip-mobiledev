@@ -316,6 +316,28 @@ class HariPerjalananModel {
     'estimasi_biaya': estimasiBiaya,
     'item_perjalanan': itemPerjalanan.map((item) => item.toJson()).toList(),
   };
+  double? get lokasiAwalLat => _parseCoordinate(
+    lokasiAwalLocation?['latitude'] ?? lokasiAwalLocation?['lat'],
+  );
+
+  double? get lokasiAwalLng => _parseCoordinate(
+    lokasiAwalLocation?['longitude'] ?? lokasiAwalLocation?['lng'],
+  );
+
+  double? get lokasiAkhirLat => _parseCoordinate(
+    lokasiAkhirLocation?['latitude'] ?? lokasiAkhirLocation?['lat'],
+  );
+
+  double? get lokasiAkhirLng => _parseCoordinate(
+    lokasiAkhirLocation?['longitude'] ?? lokasiAkhirLocation?['lng'],
+  );
+
+  static double? _parseCoordinate(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString().trim());
+  }
+
   // Total estimasi biaya seluruh item dalam satu hari
   double get estimasiBiaya {
     final itemTotal = itemPerjalanan.fold<double>(
@@ -417,6 +439,278 @@ class ItemPerjalananModel {
         destinasi!['nama']?.toString() ??
         'Destinasi tidak tersedia';
   }
+
+  double? get latitude {
+    final raw = destinasi?['latitude'] ?? destinasi?['lat'];
+    if (raw == null) return null;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString().trim());
+  }
+
+  double? get longitude {
+    final raw = destinasi?['longitude'] ?? destinasi?['lng'];
+    if (raw == null) return null;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString().trim());
+  }
+
+  List<Map<String, dynamic>> get jamOperasis {
+    final raw = destinasi?['jam_operasis'] ?? destinasi?['jamOperasis'];
+    if (raw is List) {
+      return raw
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
+  List<String> get rawPhotoPaths {
+    if (destinasi == null) return const [];
+    final paths = <String>[];
+
+    void addFromList(dynamic rawList) {
+      if (rawList is! List) return;
+      for (final entry in rawList) {
+        if (entry is Map) {
+          final val = entry['link_photo'] ??
+              entry['url_foto_destinasi'] ??
+              entry['url_foto_restoran'] ??
+              entry['foto'] ??
+              entry['url'];
+          final str = val?.toString().trim() ?? '';
+          if (str.isNotEmpty && !paths.contains(str)) {
+            paths.add(str);
+          }
+        } else if (entry is String && entry.trim().isNotEmpty) {
+          final str = entry.trim();
+          if (!paths.contains(str)) paths.add(str);
+        }
+      }
+    }
+
+    addFromList(destinasi!['foto_destinasis'] ?? destinasi!['fotoDestinasis']);
+    addFromList(destinasi!['foto_restorans']);
+
+    final single = destinasi!['image_url'] ?? destinasi!['photo'];
+    if (single != null && single.toString().trim().isNotEmpty) {
+      final str = single.toString().trim();
+      if (!paths.contains(str)) paths.add(str);
+    }
+
+    return paths;
+  }
+
+  static String formatCostEstimate(double price, {required bool isRestaurant}) {
+    if (price <= 0) {
+      return isRestaurant ? 'Sesuai menu / Gratis' : 'Gratis / Bebas Tiket';
+    }
+    final formatted = price.toInt().toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (Match m) => '${m[1]}.',
+    );
+    return isRestaurant ? 'Rp $formatted / orang' : 'Rp $formatted';
+  }
+
+  static String _formatShortTime(dynamic value) {
+    if (value == null) return '';
+    final str = value.toString().trim();
+    if (str.isEmpty) return '';
+    final parts = str.split(':');
+    if (parts.length >= 2) {
+      return '${parts[0].padLeft(2, '0')}:${parts[1].padLeft(2, '0')}';
+    }
+    return str;
+  }
+
+  static int? _parseWeekday(dynamic value) {
+    if (value == null) return null;
+    if (value is num) {
+      final n = value.toInt();
+      return (n >= 1 && n <= 7) ? n : null;
+    }
+    final str = value.toString().trim().toLowerCase();
+    final numeric = int.tryParse(str);
+    if (numeric != null && numeric >= 1 && numeric <= 7) return numeric;
+    const names = {
+      'senin': 1,
+      'monday': 1,
+      'selasa': 2,
+      'tuesday': 2,
+      'rabu': 3,
+      'wednesday': 3,
+      'kamis': 4,
+      'thursday': 4,
+      'jumat': 5,
+      "jum'at": 5,
+      'friday': 5,
+      'sabtu': 6,
+      'saturday': 6,
+      'minggu': 7,
+      'sunday': 7,
+    };
+    return names[str];
+  }
+
+  static String _weekdayName(int weekday) {
+    const names = {
+      1: 'Senin',
+      2: 'Selasa',
+      3: 'Rabu',
+      4: 'Kamis',
+      5: 'Jumat',
+      6: 'Sabtu',
+      7: 'Minggu',
+    };
+    return names[weekday] ?? 'Hari $weekday';
+  }
+
+  static bool _matchesWeekday(int weekday, int startDay, int endDay) {
+    if (startDay <= endDay) {
+      return weekday >= startDay && weekday <= endDay;
+    }
+    return weekday >= startDay || weekday <= endDay;
+  }
+
+  static String formatOpeningHoursForWeekday(
+    List<Map<String, dynamic>> schedules,
+    int? weekday,
+  ) {
+    if (schedules.isEmpty) {
+      return 'Jam operasional belum tersedia';
+    }
+
+    if (weekday != null) {
+      for (final row in schedules) {
+        final startDay = _parseWeekday(row['hari_mulai'] ?? row['start_day']);
+        final endDay =
+            _parseWeekday(row['hari_selesai'] ?? row['end_day']) ?? startDay;
+
+        if (startDay != null &&
+            endDay != null &&
+            _matchesWeekday(weekday, startDay, endDay)) {
+          final isOpen = row['is_open'] != false && row['is_open'] != 0;
+          final buka = _formatShortTime(row['jam_buka']);
+          final tutup = _formatShortTime(row['jam_tutup']);
+          if (!isOpen || buka.isEmpty || tutup.isEmpty) {
+            return 'Tutup (${_weekdayName(weekday)})';
+          }
+          return 'Buka $buka - $tutup WIB';
+        }
+      }
+      return 'Tutup (${_weekdayName(weekday)})';
+    }
+
+    // Jika tanggal belum diketahui, tampilkan entri jadwal pertama yang tersedia
+    final first = schedules.first;
+    final isOpen = first['is_open'] != false && first['is_open'] != 0;
+    final buka = _formatShortTime(first['jam_buka']);
+    final tutup = _formatShortTime(first['jam_tutup']);
+    if (!isOpen || buka.isEmpty || tutup.isEmpty) {
+      return 'Tutup';
+    }
+    return 'Buka $buka - $tutup WIB';
+  }
+
+  static String formatAllOpeningHours(List<Map<String, dynamic>> schedules) {
+    if (schedules.isEmpty) return 'Jam operasional belum tersedia';
+
+    final lines = <String>[];
+    for (final row in schedules) {
+      final startDay = _parseWeekday(row['hari_mulai'] ?? row['start_day']);
+      final endDay =
+          _parseWeekday(row['hari_selesai'] ?? row['end_day']) ?? startDay;
+      final dayLabel = (startDay != null && endDay != null)
+          ? (startDay == endDay
+              ? _weekdayName(startDay)
+              : '${_weekdayName(startDay)} - ${_weekdayName(endDay)}')
+          : (row['rentang_hari']?.toString() ?? 'Setiap Hari');
+
+      final isOpen = row['is_open'] != false && row['is_open'] != 0;
+      final buka = _formatShortTime(row['jam_buka']);
+      final tutup = _formatShortTime(row['jam_tutup']);
+      if (!isOpen || buka.isEmpty || tutup.isEmpty) {
+        lines.add('$dayLabel: Tutup');
+      } else {
+        lines.add('$dayLabel: $buka - $tutup WIB');
+      }
+    }
+    return lines.join('\n');
+  }
+
+  ItemPerjalananModel copyWith({
+    String? idItem,
+    String? idHari,
+    String? type,
+    String? departureTime,
+    String? arrivalTime,
+    Map<String, dynamic>? destinasi,
+    String? customDestinasiId,
+  }) {
+    return ItemPerjalananModel(
+      idItem: idItem ?? this.idItem,
+      idHari: idHari ?? this.idHari,
+      type: type ?? this.type,
+      departureTime: departureTime ?? this.departureTime,
+      arrivalTime: arrivalTime ?? this.arrivalTime,
+      destinasi: destinasi ?? this.destinasi,
+      customDestinasiId: customDestinasiId ?? this.customDestinasiId,
+    );
+  }
+
+  List<String> get categoryNames {
+    if (destinasi == null) return const [];
+    final names = <String>[];
+    final rawKats = destinasi!['kategoris'];
+    if (rawKats is List) {
+      for (final k in rawKats) {
+        final name = k is Map
+            ? (k['nama_kategori'] ?? k['name'] ?? '').toString().trim()
+            : k.toString().trim();
+        if (name.isNotEmpty && !names.contains(name)) names.add(name);
+      }
+    }
+    final single =
+        (destinasi!['kategori'] ?? destinasi!['nama_kategori'])?.toString().trim() ??
+            '';
+    if (single.isNotEmpty && !names.contains(single)) {
+      names.add(single);
+    }
+    return names;
+  }
+
+  List<String> get facilities {
+    if (destinasi == null) return const [];
+    final rawFas = destinasi!['fasilitas'];
+    if (rawFas is! List) return const [];
+    final list = <String>[];
+    for (final f in rawFas) {
+      final name = f is Map
+          ? (f['nama_fasilitas'] ?? f['name'] ?? '').toString().trim()
+          : f.toString().trim();
+      if (name.isNotEmpty && !list.contains(name)) list.add(name);
+    }
+    return list;
+  }
+
+  String get kecamatanName {
+    final kec = destinasi?['kecamatan'];
+    if (kec is Map) {
+      return (kec['nama_kecamatan'] ?? '').toString().trim();
+    }
+    return (destinasi?['nama_kecamatan'] ?? '').toString().trim();
+  }
+
+  String get alamatDetail {
+    return (destinasi?['alamat_detail_wisata'] ??
+            destinasi?['alamat_detail_restoran'] ??
+            destinasi?['alamat'] ??
+            '')
+        .toString()
+        .trim();
+  }
+
+  String get typeFood => (destinasi?['type_food'] ?? '').toString().trim();
 
   // Mengambil estimasi biaya berdasarkan jenis destinasi
   double get estimasiBiaya {
@@ -624,7 +918,6 @@ class SavedTripPlan {
     final rawBudget =
         json['budget_trip'] ??
         json['total_anggaran'] ??
-        json['maks_budget_trip'] ??
         json['budget'] ??
         '5.000.000';
 

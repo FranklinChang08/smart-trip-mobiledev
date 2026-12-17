@@ -19,11 +19,6 @@ class PreferensiPerjalanan extends Model
         'id_preferensi',
         'id_pengguna',
         'type_food',
-        'maks_budget_trip',
-    ];
-
-    protected $casts = [
-        'maks_budget_trip' => 'decimal:2',
     ];
 
     public function pengguna()

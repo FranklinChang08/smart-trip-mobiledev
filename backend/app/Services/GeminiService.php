@@ -30,6 +30,8 @@ class GeminiService
 
         Pilih destinasi hanya dari data yang diberikan.
         Jangan membuat ID destinasi sendiri.
+        Maksimal 7 item destinasi per hari (total item dalam 1 hari tidak boleh lebih dari 7).
+        Pastikan start_time dan end_time kunjungan berada dalam jam buka/tutup (opening_hours) destinasi bila tersedia.
 
         Kembalikan hasil dalam format JSON:
         {
