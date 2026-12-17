@@ -47,7 +47,7 @@ class WaypointEntry {
 }
 
 class MultiRouteState {
-  static const int maxDestinations = 5;
+  static const int maxDestinations = 8;
   static const int minDestinations = 1;
 
   final WaypointEntry origin;
@@ -97,7 +97,7 @@ class MultiRouteState {
     if (totalMinutes < 60) return '$totalMinutes mnt';
     final hours = totalMinutes ~/ 60;
     final mins = totalMinutes % 60;
-    return mins == 0 ? '$hours jam' : '$hours jam $mins mnt';
+    return mins == 0 ? '$hours jam' : '$hours jam$mins mnt';
   }
 
   MultiRouteState copyWith({
@@ -145,35 +145,56 @@ class MarkerStyleSpec {
   static MarkerStyleSpec forOrigin() =>
       const MarkerStyleSpec(badgeText: 'A', color: Color(0xFF00AA13));
 
+  static MarkerStyleSpec forFinish() => const MarkerStyleSpec(
+    badgeText: 'F',
+    color: Color(0xFF111827), // Hitam gelap ala bendera finish
+    textColor: Colors.white,
+  );
+
   static MarkerStyleSpec forDestination(int indexZeroBased) {
     final number = indexZeroBased + 1;
     switch (number) {
       case 1:
         return MarkerStyleSpec(
           badgeText: '$number',
-          color: const Color(0xFFDC2626),
+          color: const Color(0xFFDC2626), // Merah
         );
       case 2:
         return MarkerStyleSpec(
           badgeText: '$number',
-          color: const Color(0xFF2563EB),
+          color: const Color(0xFF2563EB), // Biru
         );
       case 3:
         return MarkerStyleSpec(
           badgeText: '$number',
-          color: const Color(0xFFEA580C),
+          color: const Color(0xFFEA580C), // Oranye
         );
       case 4:
         return MarkerStyleSpec(
           badgeText: '$number',
-          color: const Color(0xFF7C3AED),
+          color: const Color(0xFF7C3AED), // Ungu
         );
       case 5:
+        return MarkerStyleSpec(
+          badgeText: '$number',
+          color: const Color(0xFFEAB308), // Kuning
+          textColor: const Color(0xFF111827),
+        );
+      case 6:
+        return MarkerStyleSpec(
+          badgeText: '$number',
+          color: const Color(0xFF0D9488), // Teal
+        );
+      case 7:
+        return MarkerStyleSpec(
+          badgeText: '$number',
+          color: const Color(0xFF4F46E5), // Indigo
+        );
+      case 8:
       default:
         return MarkerStyleSpec(
           badgeText: '$number',
-          color: const Color(0xFFEAB308),
-          textColor: const Color(0xFF111827),
+          color: const Color(0xFFDB2777), // Pink
         );
     }
   }
@@ -211,6 +232,6 @@ class RouteLegSummary {
     if (totalMinutes < 60) return '$totalMinutes mnt';
     final hours = totalMinutes ~/ 60;
     final mins = totalMinutes % 60;
-    return mins == 0 ? '$hours jam' : '$hours jam $mins mnt';
+    return mins == 0 ? '$hours jam' : '$hours jam$mins mnt';
   }
 }

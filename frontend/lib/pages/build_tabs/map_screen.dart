@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,10 +15,25 @@ import 'package:frontend/provider/map_controller_provider.dart';
 import 'package:frontend/provider/multi_route_provider.dart';
 import 'package:frontend/provider/route_provider.dart';
 import 'package:frontend/provider/search_provider.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
-  const MapScreen({super.key});
+  /// Mode 1: Navigasi tunggal dari lokasi saat ini ke 1 destinasi
+  final Map<String, dynamic>? targetDestination;
+  final bool useCurrentLocationAsStart;
+
+  /// Mode 2: Multi-destinasi (Titik Awal -> Destinasi 1..N -> Titik Akhir)
+  final List? initialWaypoints;
+  final bool autoRouteMultiDestination;
+
+  const MapScreen({
+    super.key,
+    this.targetDestination,
+    this.useCurrentLocationAsStart = false,
+    this.initialWaypoints,
+    this.autoRouteMultiDestination = false,
+  });
 
   @override
   ConsumerState<MapScreen> createState() => _MapScreenState();
@@ -28,9 +45,215 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   bool _mapReady = false;
   bool _initialCentered = false;
 
+  // State lokal khusus rute yang dikirim dari TripItineraryPage
+  bool _isLoadingItineraryRoute = false;
+  List<LatLng> _itineraryPolyline = [];
+  List _itineraryWaypoints = [];
+  List<RouteLegSummary> _itineraryLegs = [];
+  double _itineraryTotalDistance = 0;
+  double _itineraryTotalDuration = 0;
+  bool _didTriggerItineraryRoute = false;
+
+  bool get _isItineraryMode =>
+      widget.targetDestination != null ||
+      (widget.initialWaypoints != null && widget.initialWaypoints!.isNotEmpty);
+
+  @override
+  void initState() {
+    super.initState();
+    // Jika dibuka dalam mode multi-destinasi dari TripItineraryPage, langsung hitung rute
+    if (widget.autoRouteMultiDestination &&
+        widget.initialWaypoints != null &&
+        widget.initialWaypoints!.length >= 2) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _loadItineraryMultiRoute(widget.initialWaypoints!);
+      });
+    }
+  }
+
+  String _formatDistance(double meters) {
+    if (meters < 1000) return '${meters.round()} m';
+    return '${(meters / 1000).toStringAsFixed(1)} km';
+  }
+
+  String _formatDuration(double seconds) {
+    final totalMinutes = (seconds / 60).round().clamp(1, 1440);
+    if (totalMinutes < 60) return '$totalMinutes mnt';
+    final hours = totalMinutes ~/ 60;
+    final mins = totalMinutes % 60;
+    return mins == 0 ? '$hours jam' : '$hours j $mins m';
+  }
+
+  /// Mode 1: Ambil lokasi GPS saat ini lalu hitung rute OSRM ke 1 destinasi
+  Future<void> _loadSingleDestinationRoute(LatLng currentPos) async {
+    final target = widget.targetDestination;
+    if (target == null || _didTriggerItineraryRoute) return;
+
+    final destLat = (target['latitude'] as num?)?.toDouble();
+    final destLng = (target['longitude'] as num?)?.toDouble();
+    if (destLat == null || destLng == null) return;
+
+    _didTriggerItineraryRoute = true;
+    final waypoints = [
+      {
+        'name': 'Lokasi Saat Ini',
+        'latitude': currentPos.latitude,
+        'longitude': currentPos.longitude,
+        'role': 'start',
+      },
+      {
+        'id': target['id'],
+        'name': target['name'] ?? 'Tujuan',
+        'latitude': destLat,
+        'longitude': destLng,
+        'role': 'stop',
+      },
+    ];
+
+    await _loadItineraryMultiRoute(waypoints);
+  }
+
+  /// Hitung rute OSRM berurutan untuk daftar waypoints (2 titik maupun multi-destinasi)
+  Future<void> _loadItineraryMultiRoute(List rawWaypoints) async {
+    final validPoints = rawWaypoints.where((w) {
+      return w['latitude'] is num && w['longitude'] is num;
+    }).toList();
+
+    if (validPoints.length < 2) return;
+
+    setState(() {
+      _isLoadingItineraryRoute = true;
+      _itineraryWaypoints = validPoints;
+    });
+
+    try {
+      final coordPath = validPoints
+          .map((w) => '${w['longitude']},${w['latitude']}')
+          .join(';');
+
+      final uri = Uri.parse(
+        '${AppConstants.osrmBaseUrl}/$coordPath?overview=full&geometries=geojson&steps=false',
+      );
+
+      final response = await http
+          .get(uri, headers: {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 12));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['code'] == 'Ok' &&
+            data['routes'] is List &&
+            (data['routes'] as List).isNotEmpty) {
+          final routeData = data['routes'][0];
+          final coords = (routeData['geometry']['coordinates'] as List)
+              .map<LatLng>(
+                (c) =>
+                    LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+              )
+              .toList();
+
+          final totalDist = (routeData['distance'] as num?)?.toDouble() ?? 0;
+          final totalDur = (routeData['duration'] as num?)?.toDouble() ?? 0;
+          final rawLegs = routeData['legs'] as List? ?? [];
+
+          final parsedLegs = <RouteLegSummary>[];
+          for (
+            int i = 0;
+            i < rawLegs.length && i + 1 < validPoints.length;
+            i++
+          ) {
+            final leg = rawLegs[i];
+            final fromWp = validPoints[i];
+            final toWp = validPoints[i + 1];
+            final isLastLeg = i + 1 == validPoints.length - 1;
+
+            parsedLegs.add(
+              RouteLegSummary(
+                legIndex: i,
+                fromBadge: i == 0 ? 'A' : '$i',
+                toBadge: isLastLeg ? 'F' : '${i + 1}',
+                fromName: (fromWp['name'] ?? 'Titik $i').toString(),
+                toName: (toWp['name'] ?? 'Titik ${i + 1}').toString(),
+                distanceMeters: (leg['distance'] as num?)?.toDouble() ?? 0,
+                durationSeconds: (leg['duration'] as num?)?.toDouble() ?? 0,
+              ),
+            );
+          }
+
+          if (!mounted) return;
+          setState(() {
+            _itineraryPolyline = coords;
+            _itineraryTotalDistance = totalDist;
+            _itineraryTotalDuration = totalDur;
+            _itineraryLegs = parsedLegs;
+          });
+
+          _fitCameraToPoints([
+            ...coords,
+            ...validPoints.map(
+              (w) => LatLng(
+                (w['latitude'] as num).toDouble(),
+                (w['longitude'] as num).toDouble(),
+              ),
+            ),
+          ]);
+        }
+      }
+    } catch (e) {
+      debugPrint('Gagal memuat rute itinerary di MapScreen: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal mengambil rute jalan dari OSRM.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingItineraryRoute = false);
+      }
+    }
+  }
+
+  void _fitCameraToPoints(List<LatLng> points) {
+    if (!_mapReady || points.isEmpty) return;
+    if (points.length == 1) {
+      _initialCentered = true;
+      ref.read(mapControllerProvider).moveSmooth(points.first, zoom: 15.5);
+    } else {
+      _initialCentered = true;
+      ref
+          .read(mapControllerProvider)
+          .fitCamera(
+            CameraFit.coordinates(
+              coordinates: points,
+              padding: const EdgeInsets.fromLTRB(56, 110, 56, 250),
+            ),
+          );
+    }
+  }
+
   void _onMapReady() {
     setState(() => _mapReady = true);
 
+    // 1. Jika rute itinerary sudah tersedia
+    if (_itineraryPolyline.isNotEmpty) {
+      _fitCameraToPoints(_itineraryPolyline);
+      return;
+    }
+
+    // 2. Jika mode single destination & GPS sudah ada
+    final pos = ref.read(locationProvider).position;
+    if (widget.targetDestination != null &&
+        widget.useCurrentLocationAsStart &&
+        pos != null &&
+        !_didTriggerItineraryRoute) {
+      _loadSingleDestinationRoute(pos);
+      return;
+    }
+
+    // 3. Logika multiRouteProvider bawaan Anda
     final multiState = ref.read(multiRouteProvider);
     final routePoints = <LatLng>[
       ...multiState.polylinePoints,
@@ -39,24 +262,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           .whereType<LatLng>(),
     ];
 
-    if (routePoints.length == 1) {
-      _initialCentered = true;
-      ref.read(mapControllerProvider).moveSmooth(routePoints.first, zoom: 15.5);
-      return;
-    } else if (routePoints.length > 1) {
-      _initialCentered = true;
-      ref
-          .read(mapControllerProvider)
-          .fitCamera(
-            CameraFit.coordinates(
-              coordinates: routePoints,
-              padding: const EdgeInsets.fromLTRB(56, 110, 56, 250),
-            ),
-          );
+    if (routePoints.isNotEmpty) {
+      _fitCameraToPoints(routePoints);
       return;
     }
 
-    final pos = ref.read(locationProvider).position;
     if (pos != null && !_initialCentered) {
       _initialCentered = true;
       ref
@@ -81,6 +291,13 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
 
     if (shouldShowRoute == true && mounted && _mapReady) {
+      // Kosongkan rute itinerary lokal jika user memilih edit dari MultiDestinationPlannerPage
+      setState(() {
+        _itineraryPolyline = [];
+        _itineraryWaypoints = [];
+        _itineraryLegs = [];
+      });
+
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_mapReady) return;
         final multiState = ref.read(multiRouteProvider);
@@ -90,22 +307,36 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               .map((w) => w.latLng)
               .whereType<LatLng>(),
         ];
-        if (points.length == 1) {
-          ref
-              .read(mapControllerProvider)
-              .moveSmooth(points.first, zoom: AppConstants.defaultZoom);
-        } else if (points.length > 1) {
-          ref
-              .read(mapControllerProvider)
-              .fitCamera(
-                CameraFit.coordinates(
-                  coordinates: points,
-                  padding: const EdgeInsets.fromLTRB(56, 110, 56, 250),
-                ),
-              );
-        }
+        _fitCameraToPoints(points);
       });
     }
+  }
+
+  List<Marker> _buildItineraryMarkers() {
+    final markers = <Marker>[];
+    for (int i = 0; i < _itineraryWaypoints.length; i++) {
+      final wp = _itineraryWaypoints[i];
+      final lat = (wp['latitude'] as num).toDouble();
+      final lng = (wp['longitude'] as num).toDouble();
+      final isLast = i == _itineraryWaypoints.length - 1 && i > 0;
+
+      final style = i == 0
+          ? MarkerStyleSpec.forOrigin()
+          : (isLast
+                ? MarkerStyleSpec.forFinish()
+                : MarkerStyleSpec.forDestination(i - 1));
+
+      markers.add(
+        Marker(
+          key: ValueKey('itinerary_marker_$i'),
+          point: LatLng(lat, lng),
+          width: isLast ? 46 : 42,
+          height: isLast ? 46 : 42,
+          child: _BadgePin(style: style),
+        ),
+      );
+    }
+    return markers;
   }
 
   List<Marker> _buildMultiMarkers(MultiRouteState multiState) {
@@ -153,6 +384,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final multiState = ref.watch(multiRouteProvider);
 
     ref.listen(locationProvider, (prev, next) {
+      // Trigger otomatis mode 1 begitu posisi GPS pengguna berhasil didapatkan
+      if (widget.targetDestination != null &&
+          widget.useCurrentLocationAsStart &&
+          !_didTriggerItineraryRoute &&
+          next.position != null) {
+        _loadSingleDestinationRoute(next.position!);
+        return;
+      }
+
       if (!_mapReady || _initialCentered) return;
       if (prev?.position == null && next.position != null) {
         _initialCentered = true;
@@ -164,13 +404,17 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
     ref.listen(routeProvider, (_, next) => _handleNavigationCamera(next));
 
-    final hasMultiRoute = multiState.polylinePoints.length >= 2;
-    final activePolyline = hasMultiRoute
-        ? multiState.polylinePoints
-        : route.routePoints;
-    final validStopCount = multiState.destinations
-        .where((d) => d.hasValidLocation)
-        .length;
+    final hasItineraryRoute = _itineraryPolyline.length >= 2;
+    final hasMultiRoute =
+        hasItineraryRoute || multiState.polylinePoints.length >= 2;
+    final activePolyline = hasItineraryRoute
+        ? _itineraryPolyline
+        : (multiState.polylinePoints.length >= 2
+              ? multiState.polylinePoints
+              : route.routePoints);
+    final validStopCount = hasItineraryRoute
+        ? (_itineraryWaypoints.length - 1).clamp(0, 99)
+        : multiState.destinations.where((d) => d.hasValidLocation).length;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
@@ -240,7 +484,10 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       height: 70,
                       child: const DestinationMarker(),
                     ),
-                  ..._buildMultiMarkers(multiState),
+                  if (hasItineraryRoute)
+                    ..._buildItineraryMarkers()
+                  else
+                    ..._buildMultiMarkers(multiState),
                   if (route.animatedMarkerPos != null &&
                       route.status != NavigationStatus.navigating)
                     Marker(
@@ -283,6 +530,53 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             ),
           ),
 
+          // Indikator loading saat menghitung rute dari TripItineraryPage
+          if (_isLoadingItineraryRoute)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 72,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withAlpha(25),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF00AA13),
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Menyusun rute OpenStreetMap...',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
           // Kontrol Peta
           Positioned(
             right: 16,
@@ -291,7 +585,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           ),
 
           // Tombol Multi Destination
-          if (!hasMultiRoute)
+          if (!hasMultiRoute && !_isItineraryMode)
             Positioned(
               left: 16,
               bottom: bottomPadding + 20,
@@ -353,13 +647,26 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               right: 16,
               bottom: bottomPadding + 16,
               child: _RouteSummaryBottomCard(
-                distanceText: multiState.formattedDistance,
-                durationText: multiState.formattedDuration,
+                distanceText: hasItineraryRoute
+                    ? _formatDistance(_itineraryTotalDistance)
+                    : multiState.formattedDistance,
+                durationText: hasItineraryRoute
+                    ? _formatDuration(_itineraryTotalDuration)
+                    : multiState.formattedDuration,
                 stopCount: validStopCount,
-                legs: multiState.legs,
+                legs: hasItineraryRoute ? _itineraryLegs : multiState.legs,
                 onEditRoute: _openMultiRoutePlanner,
-                onClearRoute: () =>
-                    ref.read(multiRouteProvider.notifier).resetAll(),
+                onClearRoute: () {
+                  if (hasItineraryRoute) {
+                    setState(() {
+                      _itineraryPolyline = [];
+                      _itineraryWaypoints = [];
+                      _itineraryLegs = [];
+                    });
+                  } else {
+                    ref.read(multiRouteProvider.notifier).resetAll();
+                  }
+                },
               ),
             ),
 
@@ -436,17 +743,9 @@ class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
 
   Color _badgeColor(String badge) {
     if (badge == 'A') return MarkerStyleSpec.forOrigin().color;
+    if (badge == 'F') return MarkerStyleSpec.forFinish().color;
     final numIdx = (int.tryParse(badge) ?? 1) - 1;
-    const palette = [
-      Color(0xFF2563EB),
-      Color(0xFF7C3AED),
-      Color(0xFFEA580C),
-      Color(0xFFDB2777),
-      Color(0xFFEAB308),
-      Color(0xFF0D9488),
-      Color(0xFF4F46E5),
-    ];
-    return palette[numIdx.abs() % palette.length];
+    return MarkerStyleSpec.forDestination(numIdx).color;
   }
 
   @override
@@ -722,14 +1021,16 @@ class _MiniStopBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(11),
       ),
       alignment: Alignment.center,
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: text.length > 1 ? 9.5 : 10.5,
-          fontWeight: FontWeight.w900,
-          color: isYellow ? const Color(0xFF111827) : Colors.white,
-        ),
-      ),
+      child: text == 'F'
+          ? const Icon(Icons.flag_rounded, size: 12, color: Colors.white)
+          : Text(
+              text,
+              style: TextStyle(
+                fontSize: text.length > 1 ? 9.5 : 10.5,
+                fontWeight: FontWeight.w900,
+                color: isYellow ? const Color(0xFF111827) : Colors.white,
+              ),
+            ),
     );
   }
 }
@@ -741,6 +1042,7 @@ class _BadgePin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isFinish = style.badgeText == 'F';
     return Container(
       decoration: BoxDecoration(
         color: style.color,
@@ -755,14 +1057,16 @@ class _BadgePin extends StatelessWidget {
         ],
       ),
       alignment: Alignment.center,
-      child: Text(
-        style.badgeText,
-        style: TextStyle(
-          color: style.textColor,
-          fontWeight: FontWeight.w800,
-          fontSize: 13,
-        ),
-      ),
+      child: isFinish
+          ? Icon(Icons.flag_rounded, color: style.textColor, size: 20)
+          : Text(
+              style.badgeText,
+              style: TextStyle(
+                color: style.textColor,
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+              ),
+            ),
     );
   }
 }
