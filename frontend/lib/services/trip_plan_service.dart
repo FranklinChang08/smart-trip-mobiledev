@@ -3,17 +3,78 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/components/trip_plan/trip_plan_models.dart';
+import 'package:frontend/services/api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:frontend/services/auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Layanan manajemen data rencana perjalanan
 class TripPlanService {
+  static String get baseUrl => _baseUrl;
+  static String get storageBaseUrl =>
+      _baseUrl.replaceFirst(RegExp(r'/api$'), '');
+
   static String get _baseUrl {
     if (kIsWeb) return 'http://127.0.0.1:8000/api';
     return defaultTargetPlatform == TargetPlatform.android
         ? 'http://10.0.2.2:8000/api'
         : 'http://127.0.0.1:8000/api';
+  }
+
+  /// Menghasilkan daftar kandidat URL foto sesuai penyimpanan Web Admin (`storage/{link_photo}`)
+  /// dengan cadangan endpoint API (`/api/wisata/foto/...` atau `/api/restoran/foto/...`) dan host aktif.
+  static List<String> resolveAdminPhotoCandidates(
+    String rawPath, {
+    required bool isRestaurant,
+  }) {
+    final trimmed = rawPath.trim();
+    if (trimmed.isEmpty) return const [];
+
+    final candidates = <String>[];
+    void addUnique(String url) {
+      if (url.isNotEmpty && !candidates.contains(url)) {
+        candidates.add(url);
+      }
+    }
+
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      final isLocalOrigin = trimmed.contains('localhost') ||
+          trimmed.contains('127.0.0.1') ||
+          trimmed.contains('10.0.2.2');
+      if (!isLocalOrigin) {
+        addUnique(trimmed);
+        return candidates;
+      }
+      final uri = Uri.tryParse(trimmed);
+      final pathPart = uri?.path.replaceFirst(RegExp(r'^/+'), '') ?? '';
+      if (pathPart.isNotEmpty) {
+        addUnique('$storageBaseUrl/$pathPart');
+        addUnique('${ApiService.storageBaseUrl}/$pathPart');
+      }
+      addUnique(trimmed);
+      return candidates;
+    }
+
+    var clean = trimmed.replaceFirst(RegExp(r'^/+'), '');
+    if (clean.startsWith('storage/')) {
+      clean = clean.substring('storage/'.length);
+    }
+
+    final folder = isRestaurant ? 'restoran' : 'wisata';
+
+    // Prioritaskan URL storage persis seperti Web Admin (`asset('storage/' . link_photo)`)
+    addUnique('$storageBaseUrl/storage/$clean');
+    addUnique('${ApiService.storageBaseUrl}/storage/$clean');
+
+    // Cadangan route API FotoController
+    addUnique('$_baseUrl/$folder/foto/$clean');
+    addUnique(
+      isRestaurant
+          ? ApiService.fotoRestoranUrl(clean)
+          : ApiService.fotoWisataUrl(clean),
+    );
+
+    return candidates;
   }
 
   /// Pemetaan icon kategori
@@ -652,8 +713,8 @@ class TripPlanService {
     return null;
   }
 
-  /// Tambah destinasi item manual ke hari perjalanan
-  static Future<bool> addItemToDay(
+  /// Tambah destinasi item manual ke hari perjalanan (mengembalikan status & pesan)
+  static Future<Map<String, dynamic>> addItemToDayResult(
     String planId,
     String dayId, {
     required String destinasiId,
@@ -686,11 +747,40 @@ class TripPlanService {
           )
           .timeout(const Duration(seconds: 10));
 
-      return response.statusCode == 200 || response.statusCode == 201;
+      String? message;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['message'] != null) {
+          message = decoded['message'].toString();
+        }
+      } catch (_) {}
+
+      final ok = response.statusCode == 200 || response.statusCode == 201;
+      return {'success': ok, 'message': message};
     } catch (e) {
       debugPrint('Error adding item to day: $e');
-      return false;
+      return {'success': false, 'message': null};
     }
+  }
+
+  /// Tambah destinasi item manual ke hari perjalanan
+  static Future<bool> addItemToDay(
+    String planId,
+    String dayId, {
+    required String destinasiId,
+    required String destinasiType,
+    String? departureTime,
+    String? arrivalTime,
+  }) async {
+    final res = await addItemToDayResult(
+      planId,
+      dayId,
+      destinasiId: destinasiId,
+      destinasiType: destinasiType,
+      departureTime: departureTime,
+      arrivalTime: arrivalTime,
+    );
+    return res['success'] == true;
   }
 
   /// Hapus destinasi item dari jadwal hari perjalanan
@@ -716,6 +806,66 @@ class TripPlanService {
     }
   }
 
+  /// Simpan urutan item perjalanan baru ke backend (hasil drag & drop)
+  static Future<bool> updateDayItemOrder(
+    String planId,
+    String dayId,
+    List<String> itemIds,
+  ) async {
+    try {
+      final token = await AuthService.getToken();
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      };
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+
+      final response = await http
+          .put(
+            Uri.parse('$_baseUrl/rencana-perjalanan/$planId/urutan'),
+            headers: headers,
+            body: jsonEncode({
+              'id_hari': dayId,
+              'item_ids': itemIds,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('Error updating item order: $e');
+      return false;
+    }
+  }
+
+  /// Ambil detail lengkap wisata atau restoran (termasuk kecamatan, kategori, foto, fasilitas)
+  static Future<Map<String, dynamic>?> fetchDestinationDetail(
+    String destinasiId, {
+    required bool isRestaurant,
+  }) async {
+    if (destinasiId.isEmpty) return null;
+    try {
+      final endpoint = isRestaurant ? 'restoran' : 'wisata';
+      final response = await http
+          .get(
+            Uri.parse('$_baseUrl/$endpoint/$destinasiId'),
+            headers: {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['data'] is Map) {
+          return Map<String, dynamic>.from(decoded['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching destination detail: $e');
+    }
+    return null;
+  }
+
   /// Mengambil seluruh data wisata dan restoran untuk dialog pilih destinasi
   static Future<List<Map<String, dynamic>>> fetchAllDestinationsForPicker() async {
     final results = <Map<String, dynamic>>[];
@@ -736,13 +886,21 @@ class TripPlanService {
               'type': 'wisata',
               'category': item['kategori']?.toString() ?? 'Wisata',
               'area': item['kecamatan']?['nama_kecamatan']?.toString() ?? '',
+              'kecamatan': item['kecamatan'],
+              'alamat': item['alamat_detail_wisata']?.toString() ?? '',
+              'kategoris': item['kategoris'],
               'price': item['harga_tiket_masuk'] ?? 0,
+              'latitude': item['latitude'],
+              'longitude': item['longitude'],
+              'jam_operasis': item['jam_operasis'],
+              'foto_destinasis': item['foto_destinasis'],
               'desc':
                   item['deskripsi_singkat_wisata'] ?? item['deskripsi'] ?? '',
               'photo':
                   item['foto_destinasis'] is List &&
                           (item['foto_destinasis'] as List).isNotEmpty
-                      ? item['foto_destinasis'][0]['url_foto_destinasi']
+                      ? (item['foto_destinasis'][0]['link_photo'] ??
+                          item['foto_destinasis'][0]['url_foto_destinasi'])
                       : null,
             });
           }
@@ -765,13 +923,27 @@ class TripPlanService {
               'type': 'restoran',
               'category': 'Kuliner • ${item['type_food'] ?? 'Restoran'}',
               'area': item['kecamatan']?['nama_kecamatan']?.toString() ?? '',
+              'kecamatan': item['kecamatan'],
+              'alamat': item['alamat_detail_restoran']?.toString() ?? '',
+              'kategoris': item['kategoris'],
+              'fasilitas': item['fasilitas'],
+              'type_food': item['type_food']?.toString() ?? '',
               'price': item['harga_makan_per_orang'] ?? 0,
+              'latitude': item['latitude'],
+              'longitude': item['longitude'],
+              'jam_operasis': item['jam_operasis'],
+              'foto_destinasis': item['foto_destinasis'] ?? item['foto_restorans'],
               'desc': item['deskripsi'] ?? '',
               'photo':
-                  item['foto_restorans'] is List &&
-                          (item['foto_restorans'] as List).isNotEmpty
-                      ? item['foto_restorans'][0]['url_foto_restoran']
-                      : null,
+                  item['foto_destinasis'] is List &&
+                          (item['foto_destinasis'] as List).isNotEmpty
+                      ? (item['foto_destinasis'][0]['link_photo'] ??
+                          item['foto_destinasis'][0]['url_foto_restoran'])
+                      : (item['foto_restorans'] is List &&
+                              (item['foto_restorans'] as List).isNotEmpty
+                          ? (item['foto_restorans'][0]['link_photo'] ??
+                              item['foto_restorans'][0]['url_foto_restoran'])
+                          : null),
             });
           }
         }

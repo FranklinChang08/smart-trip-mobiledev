@@ -17,6 +17,7 @@ use App\Services\GroqService;
 use App\Services\OpenRouterService;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -25,6 +26,45 @@ use Illuminate\Support\Facades\Log;
 
 class RencanaPerjalananController extends Controller
 {
+    private const MAX_ITEMS_PER_DAY = 7;
+
+    private function planRelations(): array
+    {
+        return [
+            'preferensi.kategoris',
+            'preferensi.kecamatans',
+            'hariPerjalanan.lokasiAwalLocation',
+            'hariPerjalanan.lokasiAkhirLocation',
+            'hariPerjalanan.itemPerjalanan.destinasi' => function (MorphTo $morphTo) {
+                $morphTo->morphWith([
+                    Wisata::class => ['jamOperasis', 'kategoris', 'fotoDestinasis', 'kecamatan'],
+                    Restoran::class => ['jamOperasis', 'kategoris', 'fotoDestinasis', 'kecamatan', 'fasilitas'],
+                ]);
+            },
+        ];
+    }
+
+    private function formatOpeningHoursForAi($jamOperasis): array
+    {
+        if (!$jamOperasis || $jamOperasis->isEmpty()) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($jamOperasis as $jam) {
+            $buka = $jam->jam_buka ? substr((string) $jam->jam_buka, 0, 5) : null;
+            $tutup = $jam->jam_tutup ? substr((string) $jam->jam_tutup, 0, 5) : null;
+            $result[] = [
+                'days' => $jam->rentang_hari,
+                'open' => $buka,
+                'close' => $tutup,
+                'is_open' => (bool) $jam->is_open,
+            ];
+        }
+
+        return $result;
+    }
+
     // Daftar riwayat rencana perjalanan
     public function index(Request $request)
     {
@@ -39,13 +79,7 @@ class RencanaPerjalananController extends Controller
             ]);
         }
 
-        $query = RencanaPerjalanan::with([
-            'preferensi.kategoris',
-            'preferensi.kecamatans',
-            'hariPerjalanan.lokasiAwalLocation',
-            'hariPerjalanan.lokasiAkhirLocation',
-            'hariPerjalanan.itemPerjalanan',
-        ])
+        $query = RencanaPerjalanan::with($this->planRelations())
             ->where('id_pengguna', $userId)
             ->orderBy('created_at', 'desc');
 
@@ -61,13 +95,7 @@ class RencanaPerjalananController extends Controller
     // Detail rencana perjalanan
     public function show($id)
     {
-        $plan = RencanaPerjalanan::with([
-            'preferensi.kategoris',
-            'preferensi.kecamatans',
-            'hariPerjalanan.lokasiAwalLocation',
-            'hariPerjalanan.lokasiAkhirLocation',
-            'hariPerjalanan.itemPerjalanan.destinasi',
-        ])->find($id);
+        $plan = RencanaPerjalanan::with($this->planRelations())->find($id);
 
         if (!$plan) {
             return response()->json([
@@ -254,7 +282,6 @@ class RencanaPerjalananController extends Controller
             $preferensi = PreferensiPerjalanan::create([
                 'id_pengguna' => $userId,
                 'type_food' => $typeFood,
-                'maks_budget_trip' => $budget,
             ]);
 
             Log::info('Preferensi perjalanan berhasil dibuat', [
@@ -361,13 +388,8 @@ class RencanaPerjalananController extends Controller
             }
 
             // 12. Ambil hasil itinerary dari database
-            $fullPlan = RencanaPerjalanan::with([
-                'preferensi.kategoris',
-                'preferensi.kecamatans',
-                'hariPerjalanan.lokasiAwalLocation',
-                'hariPerjalanan.lokasiAkhirLocation',
-                'hariPerjalanan.itemPerjalanan.destinasi',
-            ])->findOrFail($plan->id_rencana);
+            $fullPlan = RencanaPerjalanan::with($this->planRelations())
+                ->findOrFail($plan->id_rencana);
 
             // 13. Commit seluruh penyimpanan
             DB::commit();
@@ -498,7 +520,7 @@ class RencanaPerjalananController extends Controller
         ]);
 
         // 2. Ambil kandidat wisata
-        $wisataQuery = Wisata::with(['kategoris', 'kecamatan']);
+        $wisataQuery = Wisata::with(['kategoris', 'kecamatan', 'jamOperasis']);
 
         if (!empty($kecamatanIds)) {
             $wisataQuery->whereIn('id_kecamatan', $kecamatanIds);
@@ -514,11 +536,11 @@ class RencanaPerjalananController extends Controller
 
         // Fallback: Jika di kecamatan yang dipilih belum ada data wisata, ambil data wisata lain di Batam
         if ($availableWisata->isEmpty()) {
-            $availableWisata = Wisata::with(['kategoris', 'kecamatan'])->take(15)->get();
+            $availableWisata = Wisata::with(['kategoris', 'kecamatan', 'jamOperasis'])->take(15)->get();
         }
 
         // 3. Ambil kandidat restoran
-        $restoranQuery = Restoran::with('kecamatan');
+        $restoranQuery = Restoran::with(['kecamatan', 'jamOperasis']);
 
         if (!empty($kecamatanIds)) {
             $restoranQuery->whereIn('id_kecamatan', $kecamatanIds);
@@ -535,7 +557,7 @@ class RencanaPerjalananController extends Controller
 
         // Fallback: Jika di kecamatan tersebut belum ada restoran yang cocok, ambil restoran yang ada
         if ($availableRestoran->isEmpty()) {
-            $availableRestoran = Restoran::with('kecamatan')->take(10)->get();
+            $availableRestoran = Restoran::with(['kecamatan', 'jamOperasis'])->take(10)->get();
         }
 
         Log::info('Kandidat destinasi ditemukan', [
@@ -571,6 +593,7 @@ class RencanaPerjalananController extends Controller
                 'description' => $item->deskripsi,
                 'price' => (float) ($item->harga_tiket_masuk ?? $item->harga_tiket ?? 0),
                 'area' => $item->kecamatan->nama_kecamatan ?? null,
+                'opening_hours' => $this->formatOpeningHoursForAi($item->jamOperasis),
             ];
         }
 
@@ -583,6 +606,7 @@ class RencanaPerjalananController extends Controller
                 'food_type' => $item->type_food,
                 'price' => (float) ($item->harga_makan_per_orang ?? $item->harga_per_orang ?? 0),
                 'area' => $item->kecamatan->nama_kecamatan ?? null,
+                'opening_hours' => $this->formatOpeningHoursForAi($item->jamOperasis),
             ];
         }
 
@@ -713,9 +737,13 @@ class RencanaPerjalananController extends Controller
             ]);
 
             $totalBiayaHari = 0;
+            $savedCount = 0;
 
-            // Simpan item perjalanan
+            // Simpan item perjalanan (maksimal 7 item per hari)
             foreach (($day['items'] ?? []) as $index => $item) {
+                if ($savedCount >= self::MAX_ITEMS_PER_DAY) {
+                    break;
+                }
                 $destinationId = $item['destination_id'] ?? null;
                 $type = $item['type'] ?? 'wisata';
                 $startTime = $item['start_time'] ?? null;
@@ -824,12 +852,13 @@ class RencanaPerjalananController extends Controller
                     'id_hari' => $hari->id_hari,
                     'destinasi_type' => $destinationType,
                     'destinasi_id' => $destinationId,
-                    'urutan_item' => $index + 1,
+                    'urutan_item' => $savedCount + 1,
 
                     // Sesuaikan dengan nama kolom migration
                     'departure_time' => $startTime,
                     'arrival_time' => $endTime,
                 ]);
+                $savedCount++;
 
                 Log::info('Item perjalanan berhasil dibuat', [
                     'id_item' => $itemPerjalanan->id_item,
@@ -982,7 +1011,7 @@ class RencanaPerjalananController extends Controller
 
             $itinerary[] = [
                 'day' => $day,
-                'items' => $items,
+                'items' => array_slice($items, 0, self::MAX_ITEMS_PER_DAY),
             ];
         }
 
@@ -999,13 +1028,7 @@ class RencanaPerjalananController extends Controller
         OpenRouterService $openRouterService,
         GroqService $groqService
     ) {
-        $plan = RencanaPerjalanan::with([
-            'preferensi.kategoris',
-            'preferensi.kecamatans',
-            'hariPerjalanan.lokasiAwalLocation',
-            'hariPerjalanan.lokasiAkhirLocation',
-            'hariPerjalanan.itemPerjalanan.destinasi',
-        ])->find($id);
+        $plan = RencanaPerjalanan::with($this->planRelations())->find($id);
 
         if (!$plan) {
             return response()->json([
@@ -1071,13 +1094,7 @@ class RencanaPerjalananController extends Controller
 
             DB::commit();
 
-            $fullPlan = RencanaPerjalanan::with([
-                'preferensi.kategoris',
-                'preferensi.kecamatans',
-                'hariPerjalanan.lokasiAwalLocation',
-                'hariPerjalanan.lokasiAkhirLocation',
-                'hariPerjalanan.itemPerjalanan.destinasi',
-            ])->find($id);
+            $fullPlan = RencanaPerjalanan::with($this->planRelations())->find($id);
 
             return response()->json([
                 'success' => true,
@@ -1168,6 +1185,13 @@ class RencanaPerjalananController extends Controller
             ], 404);
         }
 
+        if ($hari->itemPerjalanan()->count() >= self::MAX_ITEMS_PER_DAY) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Maksimal ' . self::MAX_ITEMS_PER_DAY . ' destinasi per hari telah tercapai.',
+            ], 422);
+        }
+
         $destinasiId = $validated['destinasi_id'];
         $destinasiType = $validated['destinasi_type'] ?? null;
         $cost = 0;
@@ -1221,7 +1245,14 @@ class RencanaPerjalananController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Destinasi berhasil ditambahkan ke hari ke-' . $hari->urutan_hari,
-            'data' => $item->load('destinasi'),
+            'data' => $item->load([
+                'destinasi' => function (MorphTo $morphTo) {
+                    $morphTo->morphWith([
+                        Wisata::class => ['jamOperasis', 'kategoris', 'fotoDestinasis', 'kecamatan'],
+                        Restoran::class => ['jamOperasis', 'kategoris', 'fotoDestinasis', 'kecamatan', 'fasilitas'],
+                    ]);
+                },
+            ]),
         ], 201);
     }
 
@@ -1257,6 +1288,96 @@ class RencanaPerjalananController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Destinasi berhasil dihapus dari jadwal',
+        ]);
+    }
+
+    /**
+     * Memperbarui urutan item perjalanan dalam satu hari (hasil drag & drop).
+     */
+    public function updateUrutan(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'id_hari' => 'required|string',
+            'item_ids' => 'required|array|min:1',
+            'item_ids.*' => 'required|string',
+        ]);
+
+        $hari = HariPerjalanan::where('id_rencana', $id)
+            ->where('id_hari', $validated['id_hari'])
+            ->first();
+
+        if (!$hari) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hari perjalanan tidak ditemukan',
+            ], 404);
+        }
+
+        $items = $hari->itemPerjalanan()->orderBy('urutan_item', 'asc')->get()->keyBy('id_item');
+        if ($items->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tidak ada item perjalanan untuk diurutkan',
+            ], 422);
+        }
+
+        // Ambil slot waktu asli yang sudah terurut kronologis agar jadwal kunjungan tetap rapi
+        $originalSlots = $items->values()
+            ->map(fn($item) => [
+                'departure_time' => $item->departure_time,
+                'arrival_time' => $item->arrival_time,
+            ])
+            ->sortBy('departure_time')
+            ->values()
+            ->all();
+
+        $orderedIds = array_values(array_unique($validated['item_ids']));
+
+        DB::transaction(function () use ($orderedIds, $items, $originalSlots) {
+            $position = 0;
+            foreach ($orderedIds as $itemId) {
+                $item = $items->get($itemId);
+                if (!$item) {
+                    continue;
+                }
+
+                $updateData = ['urutan_item' => $position + 1];
+                if (isset($originalSlots[$position])) {
+                    $updateData['departure_time'] = $originalSlots[$position]['departure_time'];
+                    $updateData['arrival_time'] = $originalSlots[$position]['arrival_time'];
+                }
+
+                $item->update($updateData);
+                $position++;
+            }
+
+            // Pastikan item yang tidak ikut terkirim tetap memiliki urutan setelahnya
+            foreach ($items as $itemId => $item) {
+                if (!in_array($itemId, $orderedIds, true)) {
+                    $updateData = ['urutan_item' => $position + 1];
+                    if (isset($originalSlots[$position])) {
+                        $updateData['departure_time'] = $originalSlots[$position]['departure_time'];
+                        $updateData['arrival_time'] = $originalSlots[$position]['arrival_time'];
+                    }
+                    $item->update($updateData);
+                    $position++;
+                }
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Urutan jadwal perjalanan berhasil diperbarui.',
+            'data' => $hari->fresh([
+                'lokasiAwalLocation',
+                'lokasiAkhirLocation',
+                'itemPerjalanan.destinasi' => function (MorphTo $morphTo) {
+                    $morphTo->morphWith([
+                        Wisata::class => ['jamOperasis', 'kategoris', 'fotoDestinasis', 'kecamatan'],
+                        Restoran::class => ['jamOperasis', 'kategoris', 'fotoDestinasis', 'kecamatan', 'fasilitas'],
+                    ]);
+                },
+            ]),
         ]);
     }
 }

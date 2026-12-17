@@ -1,10 +1,40 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:frontend/components/font/bebas_neue_font.dart';
 import 'package:frontend/components/font/manrope_font.dart';
 import 'package:frontend/components/trip_plan/trip_location_selector.dart';
 import 'package:frontend/components/trip_plan/trip_plan_models.dart';
 import 'package:frontend/core/theme/app_colors.dart';
+import 'package:frontend/core/utils/app_contains.dart';
 import 'package:frontend/services/trip_plan_service.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
+
+class _OsmSegmentMetric {
+  final String durationText;
+  final String distanceText;
+  final String routeLabel;
+  final double distanceMeters;
+
+  const _OsmSegmentMetric({
+    required this.durationText,
+    required this.distanceText,
+    required this.routeLabel,
+    this.distanceMeters = 0,
+  });
+}
+
+class _DayOsmSummary {
+  final List<_OsmSegmentMetric> segments;
+  final double totalDistanceMeters;
+  final bool isOsrm;
+
+  const _DayOsmSummary({
+    required this.segments,
+    required this.totalDistanceMeters,
+    required this.isOsrm,
+  });
+}
 
 /// Halaman Detail Itinerary Rencana Perjalanan
 class TripItineraryPage extends StatefulWidget {
@@ -42,9 +72,9 @@ class TripItineraryPage extends StatefulWidget {
 }
 
 class _TripItineraryPageState extends State<TripItineraryPage> {
-  int _selectedDayIndex = 0;
+  static const int _maxItemsPerDay = 7;
 
-  final Set<String> _completedItems = {};
+  int _selectedDayIndex = 0;
 
   // Data hari perjalanan dari database
   List<HariPerjalananModel> _days = [];
@@ -55,6 +85,10 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
   List<TripLocationModel> _availableLocations = kBatamLocations;
   List<Map<String, dynamic>> _availableDestinations = [];
+
+  final Map<String, _DayOsmSummary> _osmCache = {};
+  final Set<String> _osmLoadingKeys = {};
+  final ScrollController _pageScrollController = ScrollController();
 
   @override
   void initState() {
@@ -75,6 +109,12 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     _loadLocationsAndDestinations();
   }
 
+  @override
+  void dispose() {
+    _pageScrollController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadLocationsAndDestinations() async {
     try {
       final locs = await TripPlanService.fetchLocations();
@@ -84,6 +124,9 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
       final dests = await TripPlanService.fetchAllDestinationsForPicker();
       if (mounted && dests.isNotEmpty) {
         setState(() => _availableDestinations = dests);
+      }
+      if (mounted) {
+        _ensureOsmDistanceForDay(_selectedDayIndex);
       }
     } catch (_) {}
   }
@@ -130,6 +173,8 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           }
         }
       });
+
+      _ensureOsmDistanceForDay(_selectedDayIndex);
     } catch (e) {
       if (!mounted) return;
 
@@ -257,6 +302,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
         ],
       ),
       body: SingleChildScrollView(
+        controller: _pageScrollController,
         physics: const BouncingScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -563,6 +609,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
               setState(() {
                 _selectedDayIndex = index;
               });
+              _ensureOsmDistanceForDay(index);
             },
             borderRadius: BorderRadius.circular(14),
             child: AnimatedContainer(
@@ -617,6 +664,11 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
   Widget _buildDayActionButtons(int dayIndex) {
     final dayItems = _getDestinationsForDay(dayIndex);
     final totalDayItems = dayItems.length;
+    final isDayFull = totalDayItems >= _maxItemsPerDay;
+    final osmSummary = _getOsmSummaryForDay(dayIndex);
+    final osmKey = _buildDayOsmCacheKey(dayIndex);
+    final isCalculatingOsm =
+        osmKey != null && _osmLoadingKeys.contains(osmKey) && osmSummary == null;
 
     // Hitung jumlah wisata dan kuliner pada hari ini
     int wisataCount = 0;
@@ -725,8 +777,18 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
                     children: [
                       _buildCounterChip(
                         icon: Icons.place_outlined,
-                        label: 'Hari Ini: $totalDayItems',
-                        color: AppColors.primary,
+                        label: 'Hari Ini: $totalDayItems/$_maxItemsPerDay',
+                        color: isDayFull ? const Color(0xFFD97706) : AppColors.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      _buildCounterChip(
+                        icon: Icons.route_outlined,
+                        label: isCalculatingOsm
+                            ? 'Jarak OSM: Menghitung...'
+                            : (osmSummary != null && osmSummary.totalDistanceMeters > 0
+                                ? 'Jarak OSM: ${_formatDistance(osmSummary.totalDistanceMeters)}'
+                                : 'Jarak OSM: -'),
+                        color: const Color(0xFF0F766E),
                       ),
                       const SizedBox(width: 6),
                       _buildCounterChip(
@@ -756,22 +818,36 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
           // 2 Tombol Aksi Utama: Tambah Destinasi & Dapatkan Rekomendasi
           Row(
             children: [
-              // Tombol 1: Tambah Destinasi
+              // Tombol 1: Tambah Destinasi (Maksimal 7 per hari)
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => _showAddDestinationDialog(dayIndex),
-                  icon: const Icon(Icons.add_location_alt_outlined, size: 16),
-                  label: const Text(
-                    'Tambah Destinasi',
-                    style: TextStyle(
+                  onPressed: isDayFull
+                      ? null
+                      : () => _showAddDestinationDialog(dayIndex),
+                  icon: Icon(
+                    isDayFull
+                        ? Icons.block_outlined
+                        : Icons.add_location_alt_outlined,
+                    size: 16,
+                  ),
+                  label: Text(
+                    isDayFull
+                        ? 'Maksimal $_maxItemsPerDay Destinasi'
+                        : 'Tambah Destinasi',
+                    style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary, width: 1.2),
-                    backgroundColor: Colors.white,
+                    foregroundColor:
+                        isDayFull ? Colors.grey.shade500 : AppColors.primary,
+                    side: BorderSide(
+                      color: isDayFull ? Colors.grey.shade300 : AppColors.primary,
+                      width: 1.2,
+                    ),
+                    backgroundColor:
+                        isDayFull ? Colors.grey.shade100 : Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -1025,6 +1101,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
         _days = updatedPlan.hariPerjalanan;
         _isDraft = false; // Langsung beralih dari draf ke itinerary rekomendasi resmi
       });
+      _ensureOsmDistanceForDay(_selectedDayIndex);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1057,8 +1134,43 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
   /// Timeline perjalanan per hari dengan titik awal dan akhir yang jelas
   Widget _buildTimelineForDay(int dayIndex) {
     final items = _getDestinationsForDay(dayIndex);
+    final osmSummary = _getOsmSummaryForDay(dayIndex);
+    final osmKey = _buildDayOsmCacheKey(dayIndex);
+    if (osmKey != null &&
+        osmSummary == null &&
+        !_osmLoadingKeys.contains(osmKey)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureOsmDistanceForDay(dayIndex);
+      });
+    }
 
-    // Tampilkan titik awal (dengan tombol ubah), rute transit, destinasi (atau placeholder), dan titik akhir (dengan tombol ubah)
+    _OsmSegmentMetric segmentAt(int segIndex, String fallbackRoute) {
+      if (osmSummary != null &&
+          segIndex >= 0 &&
+          segIndex < osmSummary.segments.length) {
+        return osmSummary.segments[segIndex];
+      }
+      final isLoading = osmKey != null && _osmLoadingKeys.contains(osmKey);
+      return _OsmSegmentMetric(
+        durationText: isLoading ? 'Menghitung...' : '-',
+        distanceText: isLoading ? 'OSM' : 'Jarak belum tersedia',
+        routeLabel: fallbackRoute,
+      );
+    }
+
+    final startSeg = items.isEmpty
+        ? const _OsmSegmentMetric(
+            durationText: '-',
+            distanceText: 'Siap berangkat',
+            routeLabel: 'Berangkat dari titik awal',
+          )
+        : segmentAt(0, 'Berangkat dari titik awal (OSM)');
+
+    final endSeg = items.isEmpty
+        ? segmentAt(0, 'Rute langsung ke titik akhir (OSM)')
+        : segmentAt(items.length, 'Menuju titik akhir (OSM)');
+
+    // Tampilkan titik awal (dengan tombol ubah), rute transit OSM, destinasi (atau placeholder), dan titik akhir (dengan tombol ubah)
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1067,34 +1179,83 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
         // 2. Connector Rute dari Titik Awal
         _buildTransitConnector(
-          duration: '15 menit',
-          distance: '5.0 km',
-          route: 'Berangkat dari titik awal',
+          duration: startSeg.durationText,
+          distance: startSeg.distanceText,
+          route: startSeg.routeLabel,
         ),
 
-        // 3. Destinasi atau Placeholder Kosong
+        // 3. Destinasi atau Placeholder Kosong (setiap Destination Card bisa di-drag ke atas/bawah)
         if (items.isEmpty)
           _buildEmptyDayState(dayIndex)
         else
-          for (int i = 0; i < items.length; i++) ...[
-            _buildTimelineCard(items[i], i == items.length - 1),
-            if (i < items.length - 1)
-              _buildTransitConnector(
-                duration:
-                    items[i]['nextTransitDuration'] as String? ?? '15 menit',
-                distance:
-                    items[i]['nextTransitDistance'] as String? ?? '6.5 km',
-                route:
-                    items[i]['nextTransitRoute'] as String? ??
-                    'via Jl. Protokol Batam',
-              ),
-          ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cardWidth = constraints.maxWidth;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (int i = 0; i < items.length; i++) ...[
+                    _buildDraggableDestinationCard(
+                      dayIndex: dayIndex,
+                      index: i,
+                      item: items[i],
+                      isLast: i == items.length - 1,
+                      cardWidth: cardWidth,
+                      canDrag: items.length > 1,
+                    ),
+                    if (i < items.length - 1)
+                      Builder(
+                        builder: (_) {
+                          final seg = segmentAt(
+                            i + 1,
+                            'Rute antar destinasi (OSM)',
+                          );
+                          final connector = _buildTransitConnector(
+                            duration: seg.durationText,
+                            distance: seg.distanceText,
+                            route: seg.routeLabel,
+                          );
+                          if (items.length <= 1) return connector;
+                          return DragTarget<int>(
+                            onWillAcceptWithDetails: (details) =>
+                                details.data != i && details.data != i + 1,
+                            onAcceptWithDetails: (details) {
+                              final fromIdx = details.data;
+                              final toIdx = fromIdx < i ? i : i + 1;
+                              _onReorderDayItems(dayIndex, fromIdx, toIdx);
+                            },
+                            builder: (ctx, candidateData, _) {
+                              final active = candidateData.isNotEmpty;
+                              return AnimatedContainer(
+                                duration: const Duration(milliseconds: 140),
+                                decoration: active
+                                    ? BoxDecoration(
+                                        color: AppColors.primary
+                                            .withValues(alpha: 0.08),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: AppColors.primary
+                                              .withValues(alpha: 0.5),
+                                        ),
+                                      )
+                                    : null,
+                                child: connector,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                  ],
+                ],
+              );
+            },
+          ),
 
         // 4. Connector Rute Menuju Titik Akhir
         _buildTransitConnector(
-          duration: '15 menit',
-          distance: '6.0 km',
-          route: 'Menuju lokasi kepulangan / penginapan',
+          duration: endSeg.durationText,
+          distance: endSeg.distanceText,
+          route: endSeg.routeLabel,
         ),
 
         // 5. Titik Akhir Node (Kepulangan / Penginapan)
@@ -1517,16 +1678,22 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
       onLocationSelected: (loc) async {
         if (currentDay == null) return;
 
+        final locCoords = (loc.latitude != null && loc.longitude != null)
+            ? {'latitude': loc.latitude, 'longitude': loc.longitude}
+            : null;
+
         final updatedDay = isEndLocation
             ? currentDay.copyWith(
                 lokasiAkhir: loc.name,
                 lokasiAkhirId: loc.id,
                 lokasiAkhirType: loc.modelType,
+                lokasiAkhirLocation: locCoords,
               )
             : currentDay.copyWith(
                 lokasiAwal: loc.name,
                 lokasiAwalId: loc.id,
                 lokasiAwalType: loc.modelType,
+                lokasiAwalLocation: locCoords,
               );
 
         setState(() {
@@ -1535,6 +1702,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
             _days[idx] = updatedDay;
           }
         });
+        _ensureOsmDistanceForDay(dayIndex);
 
         // Simpan pembaruan ke backend
         if (widget.planId != null &&
@@ -1575,14 +1743,17 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
   /// Menampilkan modal pemilih destinasi (Wisata & Restoran di Batam)
   void _showAddDestinationDialog(int dayIndex) {
-    HariPerjalananModel? currentDay;
-    if (_days.isNotEmpty) {
-      final matches = _days.where((d) => d.urutanHari == dayIndex + 1);
-      if (matches.isNotEmpty) {
-        currentDay = matches.first;
-      } else if (dayIndex >= 0 && dayIndex < _days.length) {
-        currentDay = _days[dayIndex];
-      }
+    final currentDay = _getDayByIndex(dayIndex);
+    if ((currentDay?.itemPerjalanan.length ?? 0) >= _maxItemsPerDay) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Maksimal $_maxItemsPerDay destinasi per hari telah tercapai.',
+          ),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
     }
 
     String searchQuery = '';
@@ -1915,11 +2086,23 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     }
 
     final count = currentDay.itemPerjalanan.length;
-    final startHour = 9 + (count * 2);
-    final depTime = '${startHour.toString().padLeft(2, '0')}:00';
-    final arrTime = '${(startHour + 1).toString().padLeft(2, '0')}:30';
+    if (count >= _maxItemsPerDay) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Maksimal $_maxItemsPerDay destinasi per hari telah tercapai.',
+          ),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
 
-    final success = await TripPlanService.addItemToDay(
+    final startHour = (9 + (count * 2)).clamp(9, 21);
+    final depTime = '${startHour.toString().padLeft(2, '0')}:00';
+    final arrTime = '${(startHour + 1).clamp(10, 22).toString().padLeft(2, '0')}:30';
+
+    final result = await TripPlanService.addItemToDayResult(
       widget.planId!,
       currentDay.idHari,
       destinasiId: destination['id'],
@@ -1928,7 +2111,7 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
       arrivalTime: arrTime,
     );
 
-    if (success) {
+    if (result['success'] == true) {
       await _loadDetails();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1943,8 +2126,11 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Gagal menambahkan destinasi. Silakan coba lagi.'),
+          SnackBar(
+            content: Text(
+              result['message']?.toString() ??
+                  'Gagal menambahkan destinasi. Silakan coba lagi.',
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -1993,165 +2179,462 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     }
   }
 
-  Widget _buildTimelineCard(Map<String, dynamic> item, bool isLast) {
-    final id = item['title'] as String;
-    final isDone = _completedItems.contains(id);
+  Future<void> _onReorderDayItems(
+    int dayIndex,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final day = _getDayByIndex(dayIndex);
+    if (day == null || day.itemPerjalanan.length < 2) return;
+
+    if (oldIndex == newIndex) return;
+
+    final currentItems = List<ItemPerjalananModel>.from(day.itemPerjalanan);
+    if (oldIndex < 0 ||
+        oldIndex >= currentItems.length ||
+        newIndex < 0 ||
+        newIndex >= currentItems.length) {
+      return;
+    }
+
+    // Pertahankan slot waktu kunjungan secara kronologis (posisi 1 paling pagi -> terakhir)
+    final chronologicalSlots = currentItems
+        .map((e) => (dep: e.departureTime, arr: e.arrivalTime))
+        .toList()
+      ..sort((a, b) => a.dep.compareTo(b.dep));
+
+    final moved = currentItems.removeAt(oldIndex);
+    currentItems.insert(newIndex, moved);
+
+    final reorderedItems = <ItemPerjalananModel>[];
+    for (int i = 0; i < currentItems.length; i++) {
+      final slot = i < chronologicalSlots.length ? chronologicalSlots[i] : null;
+      reorderedItems.add(
+        slot != null
+            ? currentItems[i].copyWith(
+                departureTime: slot.dep,
+                arrivalTime: slot.arr,
+              )
+            : currentItems[i],
+      );
+    }
+
+    final idx = _days.indexWhere((d) => d.idHari == day.idHari);
+    if (idx != -1) {
+      setState(() {
+        _days[idx] = day.copyWith(itemPerjalanan: reorderedItems);
+      });
+    }
+
+    _ensureOsmDistanceForDay(dayIndex);
+
+    if (widget.planId != null &&
+        widget.planId!.isNotEmpty &&
+        day.idHari.isNotEmpty) {
+      final itemIds = reorderedItems
+          .map((e) => e.idItem)
+          .where((id) => id.isNotEmpty)
+          .toList();
+      if (itemIds.isNotEmpty) {
+        final ok = await TripPlanService.updateDayItemOrder(
+          widget.planId!,
+          day.idHari,
+          itemIds,
+        );
+        if (!ok && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Gagal menyimpan urutan terbaru ke server.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          await _loadDetails(showLoader: false);
+        }
+      }
+    }
+  }
+
+  void _handleAutoScrollOnDrag(DragUpdateDetails details) {
+    if (!_pageScrollController.hasClients) return;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final dy = details.globalPosition.dy;
+    final pos = _pageScrollController.position;
+
+    if (dy < 130 && pos.pixels > pos.minScrollExtent) {
+      final target = (pos.pixels - 18).clamp(
+        pos.minScrollExtent,
+        pos.maxScrollExtent,
+      );
+      _pageScrollController.jumpTo(target);
+    } else if (dy > screenHeight - 130 && pos.pixels < pos.maxScrollExtent) {
+      final target = (pos.pixels + 18).clamp(
+        pos.minScrollExtent,
+        pos.maxScrollExtent,
+      );
+      _pageScrollController.jumpTo(target);
+    }
+  }
+
+  Widget _buildDraggableDestinationCard({
+    required int dayIndex,
+    required int index,
+    required Map<String, dynamic> item,
+    required bool isLast,
+    required double cardWidth,
+    required bool canDrag,
+  }) {
+    final card = _buildTimelineCard(
+      item,
+      isLast,
+      orderNumber: index + 1,
+    );
+
+    if (!canDrag) return card;
+
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (details) => details.data != index,
+      onAcceptWithDetails: (details) =>
+          _onReorderDayItems(dayIndex, details.data, index),
+      builder: (context, candidateData, rejectedData) {
+        final isHovered = candidateData.isNotEmpty;
+        final decoratedCard = AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: isHovered
+                ? Border.all(color: AppColors.primary, width: 2)
+                : null,
+          ),
+          child: isHovered
+              ? Stack(
+                  children: [
+                    Opacity(opacity: 0.72, child: card),
+                    Positioned(
+                      top: 10,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.15),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            'Pindah ke urutan #${index + 1}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : card,
+        );
+
+        return LongPressDraggable<int>(
+          key: ValueKey(
+            'drag_card_${dayIndex}_${item['id_item'] ?? item['destination_id'] ?? index}',
+          ),
+          data: index,
+          delay: const Duration(milliseconds: 220),
+          axis: Axis.vertical,
+          hapticFeedbackOnStart: true,
+          onDragUpdate: _handleAutoScrollOnDrag,
+          feedback: Material(
+            color: Colors.transparent,
+            elevation: 10,
+            borderRadius: BorderRadius.circular(18),
+            shadowColor: Colors.black.withValues(alpha: 0.25),
+            child: SizedBox(
+              width: cardWidth,
+              child: AbsorbPointer(
+                child: Opacity(
+                  opacity: 0.94,
+                  child: card,
+                ),
+              ),
+            ),
+          ),
+          childWhenDragging: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.35),
+                width: 1.5,
+              ),
+            ),
+            child: Center(
+              child: Text(
+                'Menggeser "${item['title']}"...',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          ),
+          child: decoratedCard,
+        );
+      },
+    );
+  }
+
+  Widget _buildTimelineCard(
+    Map<String, dynamic> item,
+    bool isLast, {
+    int orderNumber = 1,
+  }) {
+    final photoCandidates =
+        (item['photoCandidates'] as List?)
+            ?.whereType<List>()
+            .map((e) => e.whereType<String>().toList())
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const <List<String>>[];
+    final isClosed = item['isClosed'] == true;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDone ? Colors.green.shade200 : const Color(0xFFE2E8F0),
-        ),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Waktu & kategori
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _getTimeColor(item['timeOfDay'] as String),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  item['timeSlot'] as String,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: _getTimeTextColor(item['timeOfDay'] as String),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  item['category'] as String,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () {
-                  setState(() {
-                    if (isDone) {
-                      _completedItems.remove(id);
-                    } else {
-                      _completedItems.add(id);
-                    }
-                  });
-                },
-                child: Icon(
-                  isDone ? Icons.check_circle : Icons.check_circle_outline,
-                  color: isDone ? Colors.green : Colors.grey.shade400,
-                  size: 22,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // Nama destinasi
+          // Header utama: Kiri (nomor, judul, jam buka, jadwal kunjungan, kategori & harga) | Kanan (Carousel Foto)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                item['emoji'] as String? ?? '📍',
-                style: const TextStyle(fontSize: 22),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item['title'] as String,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        decoration: isDone ? TextDecoration.lineThrough : null,
-                        color: isDone ? Colors.grey : AppColors.textPrimary,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '$orderNumber',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            item['title'] as String,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Jam Buka / Tutup Destinasi
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.access_time_rounded,
+                          size: 13.5,
+                          color: isClosed
+                              ? Colors.red.shade600
+                              : const Color(0xFF0F766E),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            (item['openingHours'] ??
+                                    'Jam operasional belum tersedia')
+                                as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: isClosed
+                                  ? Colors.red.shade700
+                                  : Colors.grey.shade700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+
+                    // Jadwal Kunjungan
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _getTimeColor(item['timeOfDay'] as String),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.event_available_outlined,
+                            size: 13,
+                            color: _getTimeTextColor(item['timeOfDay'] as String),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              'Kunjungan: ${item['visitSchedule'] ?? item['timeSlot']}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: _getTimeTextColor(
+                                  item['timeOfDay'] as String,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      item['desc'] as String,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: Colors.grey.shade600,
-                      ),
+                    const SizedBox(height: 8),
+
+                    // Kategori & Harga Per Destinasi
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            item['category'] as String,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF7ED),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: const Color(0xFFFED7AA),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.payments_outlined,
+                                size: 11.5,
+                                color: Color(0xFFC05400),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                item['costEstimate'] as String,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFC05400),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 12),
+              // Foto Destinasi di Sebelah Kanan (mendukung Carousel geser & tap perbesar)
+              _DestinationPhotoCarousel(
+                key: ValueKey(
+                  'card_photo_${item['id_item'] ?? item['title']}_${photoCandidates.length}',
+                ),
+                photoCandidates: photoCandidates,
+                title: item['title'] as String,
+                fallbackEmoji: item['emoji'] as String? ?? '📍',
+                width: 96,
+                height: 96,
+                onTapPhoto: (initialIdx) => _showPhotoCarouselDialog(
+                  title: item['title'] as String,
+                  photoCandidates: photoCandidates,
+                  initialIndex: initialIdx,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
-          // Info waktu & estimasi biaya
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.timer_outlined,
-                  size: 14,
-                  color: AppColors.primary,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  item['duration'] as String,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                const Icon(
-                  Icons.confirmation_number_outlined,
-                  size: 14,
-                  color: Color(0xFFC05400),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    item['costEstimate'] as String,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
+          // Deskripsi singkat destinasi
+          Text(
+            item['desc'] as String,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.4,
+              color: Colors.grey.shade600,
             ),
           ),
           const SizedBox(height: 10),
@@ -2253,29 +2736,40 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
             ],
           ),
           const SizedBox(width: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  '$duration ($distance)',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    duration == '-'
+                        ? distance
+                        : (distance == 'OSM'
+                            ? '$duration ($distance)'
+                            : '$duration • $distance'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  '• $route',
-                  style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      '• $route',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -2337,118 +2831,529 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     );
   }
 
+  void _showPhotoCarouselDialog({
+    required String title,
+    required List<List<String>> photoCandidates,
+    int initialIndex = 0,
+  }) {
+    if (photoCandidates.isEmpty) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        final controller = PageController(initialPage: initialIndex);
+        int activeIndex = initialIndex;
+
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Dialog(
+              backgroundColor: Colors.black,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 32,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$title (${activeIndex + 1}/${photoCandidates.length})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 300,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        PageView.builder(
+                          controller: controller,
+                          itemCount: photoCandidates.length,
+                          onPageChanged: (idx) {
+                            setDialogState(() => activeIndex = idx);
+                          },
+                          itemBuilder: (_, idx) {
+                            return InteractiveViewer(
+                              child: _FallbackNetworkImage(
+                                candidates: photoCandidates[idx],
+                                fit: BoxFit.contain,
+                                errorBuilder: () => const Center(
+                                  child: Icon(
+                                    Icons.broken_image_outlined,
+                                    color: Colors.white54,
+                                    size: 48,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        if (photoCandidates.length > 1) ...[
+                          Positioned(
+                            left: 8,
+                            child: IconButton(
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.black54,
+                              ),
+                              icon: const Icon(
+                                Icons.chevron_left,
+                                color: Colors.white,
+                              ),
+                              onPressed: activeIndex > 0
+                                  ? () => controller.previousPage(
+                                        duration:
+                                            const Duration(milliseconds: 250),
+                                        curve: Curves.easeOut,
+                                      )
+                                  : null,
+                            ),
+                          ),
+                          Positioned(
+                            right: 8,
+                            child: IconButton(
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.black54,
+                              ),
+                              icon: const Icon(
+                                Icons.chevron_right,
+                                color: Colors.white,
+                              ),
+                              onPressed: activeIndex < photoCandidates.length - 1
+                                  ? () => controller.nextPage(
+                                        duration:
+                                            const Duration(milliseconds: 250),
+                                        curve: Curves.easeOut,
+                                      )
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (photoCandidates.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(photoCandidates.length, (idx) {
+                          final selected = idx == activeIndex;
+                          return AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: selected ? 18 : 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? AppColors.primary
+                                  : Colors.white38,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          );
+                        }),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 12),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showDetailModal(Map<String, dynamic> item) {
+    final bool isRestaurant = item['isRestaurant'] == true;
+    final String destId = (item['destination_id'] ?? '').toString();
+
+    List<String> categories =
+        (item['categories'] as List?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    if (categories.isEmpty &&
+        (item['category']?.toString().isNotEmpty ?? false)) {
+      categories = [item['category'].toString()];
+    }
+
+    String title = (item['title'] ?? 'Destinasi').toString();
+    String subtitle = (item['subtitle'] ??
+            (isRestaurant
+                ? 'Kuliner Kota Batam'
+                : 'Destinasi Wisata Kota Batam'))
+        .toString();
+    String kecamatan = (item['kecamatan'] ?? '').toString().trim();
+    String address = (item['address'] ?? '').toString().trim();
+    String priceLabel = isRestaurant ? 'Estimasi / Orang' : 'Tiket Masuk';
+    String priceValue = (item['costEstimate'] ?? '-').toString();
+    String thirdLabel = isRestaurant ? 'Jenis Hidangan' : 'Kategori Utama';
+    String thirdValue = (item['thirdValue'] ??
+            (categories.isNotEmpty ? categories.first : 'Destinasi'))
+        .toString();
+    String aboutTitle = isRestaurant ? 'Tentang Restoran' : 'Tentang Destinasi';
+    String description =
+        (item['desc'] ?? 'Deskripsi belum tersedia.').toString();
+    List<String> facilities =
+        (item['facilities'] as List?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const <String>[];
+
+    bool didTriggerFetch = false;
+
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      backgroundColor: Colors.white,
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
+      builder: (modalContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            if (!didTriggerFetch && destId.isNotEmpty) {
+              didTriggerFetch = true;
+              final needsEnrichment = kecamatan.isEmpty ||
+                  address.isEmpty ||
+                  (isRestaurant && facilities.isEmpty);
+              if (needsEnrichment) {
+                TripPlanService.fetchDestinationDetail(
+                  destId,
+                  isRestaurant: isRestaurant,
+                ).then((detail) {
+                  if (detail == null || !modalContext.mounted) return;
+                  setModalState(() {
+                    final rawKats = detail['kategoris'];
+                    if (rawKats is List) {
+                      final parsedKats = rawKats
+                          .map((k) => k is Map
+                              ? (k['nama_kategori'] ?? k['name'] ?? '')
+                                  .toString()
+                                  .trim()
+                              : k.toString().trim())
+                          .where((s) => s.isNotEmpty)
+                          .toList();
+                      if (parsedKats.isNotEmpty) categories = parsedKats;
+                    }
+
+                    final rawKec = detail['kecamatan'];
+                    if (rawKec is Map) {
+                      final kName =
+                          (rawKec['nama_kecamatan'] ?? '').toString().trim();
+                      if (kName.isNotEmpty) kecamatan = kName;
+                    }
+
+                    final rawAddr = (detail['alamat_detail_wisata'] ??
+                            detail['alamat_detail_restoran'] ??
+                            detail['alamat'] ??
+                            '')
+                        .toString()
+                        .trim();
+                    if (rawAddr.isNotEmpty) address = rawAddr;
+
+                    final rawDesc =
+                        (detail['deskripsi'] ?? '').toString().trim();
+                    if (rawDesc.isNotEmpty) description = rawDesc;
+
+                    if (isRestaurant) {
+                      final tf = (detail['type_food'] ?? '').toString().trim();
+                      if (tf.isNotEmpty) {
+                        subtitle = 'Kuliner $tf • Batam';
+                        thirdValue = tf;
+                      }
+                    } else if (categories.isNotEmpty) {
+                      thirdValue = categories.first;
+                    }
+
+                    final rawFas = detail['fasilitas'];
+                    if (rawFas is List) {
+                      facilities = rawFas
+                          .map((f) => f is Map
+                              ? (f['nama_fasilitas'] ?? f['name'] ?? '')
+                                  .toString()
+                                  .trim()
+                              : f.toString().trim())
+                          .where((s) => s.isNotEmpty)
+                          .toList();
+                    }
+                  });
+                });
+              }
+            }
+
+            final locationDisplay = kecamatan.isNotEmpty
+                ? (address.isNotEmpty
+                    ? 'Kec. $kecamatan • $address'
+                    : 'Kec. $kecamatan')
+                : (address.isNotEmpty ? address : 'Kota Batam');
+
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.82,
                 ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Text(
-                      item['emoji'] as String? ?? '📍',
-                      style: const TextStyle(fontSize: 28),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 44,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Data tempat bagian atas (tanpa foto)
+                      Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            item['title'] as String,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
-                            ),
+                            item['emoji'] as String? ?? '📍',
+                            style: const TextStyle(fontSize: 28),
                           ),
-                          Text(
-                            item['category'] as String,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w600,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  subtitle,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.location_on_outlined,
+                                      size: 14,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        locationDisplay,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  item['desc'] as String,
-                  style: const TextStyle(fontSize: 13, height: 1.5),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Column(
-                    children: [
-                      _buildModalInfoRow(
-                        'Waktu Kunjungan',
-                        item['timeSlot'] as String,
+                      if (categories.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: categories
+                              .map(
+                                (cat) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    cat,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+
+                      // Tentang Destinasi
+                      Text(
+                        aboutTitle,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
-                      const Divider(height: 14),
-                      _buildModalInfoRow(
-                        'Estimasi Biaya',
-                        item['costEstimate'] as String,
+                      const SizedBox(height: 6),
+                      Text(
+                        description,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
-                      const Divider(height: 14),
-                      _buildModalInfoRow(
-                        'Durasi Aktivitas',
-                        item['duration'] as String,
+                      const SizedBox(height: 14),
+
+                      // Ringkasan Info Tempat (Harga, Kategori/Jenis Hidangan, Kecamatan)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          children: [
+                            _buildModalInfoRow(priceLabel, priceValue),
+                            const Divider(height: 14),
+                            _buildModalInfoRow(thirdLabel, thirdValue),
+                            if (kecamatan.isNotEmpty) ...[
+                              const Divider(height: 14),
+                              _buildModalInfoRow('Kecamatan', kecamatan),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      // Fasilitas (ditampilkan hanya jika ada; disembunyikan jika kosong)
+                      if (facilities.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Fasilitas Tersedia',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              '${facilities.length} Fasilitas',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: facilities
+                              .map(
+                                (fas) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.check_circle_outline,
+                                        size: 14,
+                                        color: AppColors.primary,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        fas,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.pop(modalContext),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text(
+                            'Tutup',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: const Text(
-                      'Tutup',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -2456,15 +3361,20 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
   Widget _buildModalInfoRow(String label, String value) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
           label,
           style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     );
@@ -2576,12 +3486,261 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     return 'Gratis / Bebas Biaya Tiket';
   }
 
+  HariPerjalananModel? _getDayByIndex(int dayIndex) {
+    if (_days.isEmpty) return null;
+    final matches = _days.where((d) => d.urutanHari == dayIndex + 1);
+    if (matches.isNotEmpty) return matches.first;
+    if (dayIndex >= 0 && dayIndex < _days.length) return _days[dayIndex];
+    return null;
+  }
+
+  LatLng? _toValidLatLng(double? lat, double? lng) {
+    if (lat == null || lng == null) return null;
+    if (lat == 0 && lng == 0) return null;
+    if (lat.abs() > 90 || lng.abs() > 180) return null;
+    return LatLng(lat, lng);
+  }
+
+  LatLng? _resolveLocationLatLng({
+    required double? directLat,
+    required double? directLng,
+    required String? locId,
+    required String? locName,
+  }) {
+    final direct = _toValidLatLng(directLat, directLng);
+    if (direct != null) return direct;
+
+    if (locId != null && locId.isNotEmpty) {
+      for (final loc in _availableLocations) {
+        if (loc.id == locId) {
+          final parsed = _toValidLatLng(loc.latitude, loc.longitude);
+          if (parsed != null) return parsed;
+        }
+      }
+    }
+
+    final targetName = locName?.trim().toLowerCase() ?? '';
+    if (targetName.isNotEmpty) {
+      for (final loc in _availableLocations) {
+        if (loc.name.trim().toLowerCase() == targetName) {
+          final parsed = _toValidLatLng(loc.latitude, loc.longitude);
+          if (parsed != null) return parsed;
+        }
+      }
+    }
+    return null;
+  }
+
+  LatLng? _resolveItemLatLng(ItemPerjalananModel item) {
+    final direct = _toValidLatLng(item.latitude, item.longitude);
+    if (direct != null) return direct;
+
+    final targetId = item.destinasiId;
+    if (targetId.isNotEmpty) {
+      for (final dest in _availableDestinations) {
+        if (dest['id']?.toString() == targetId) {
+          final rawLat = dest['latitude'];
+          final rawLng = dest['longitude'];
+          final lat = rawLat is num
+              ? rawLat.toDouble()
+              : double.tryParse(rawLat?.toString() ?? '');
+          final lng = rawLng is num
+              ? rawLng.toDouble()
+              : double.tryParse(rawLng?.toString() ?? '');
+          final parsed = _toValidLatLng(lat, lng);
+          if (parsed != null) return parsed;
+        }
+      }
+    }
+    return null;
+  }
+
+  List<LatLng?> _resolveDayWaypoints(int dayIndex) {
+    final day = _getDayByIndex(dayIndex);
+    final items = day != null
+        ? day.itemPerjalanan.take(_maxItemsPerDay).toList()
+        : <ItemPerjalananModel>[];
+
+    final startPoint = _resolveLocationLatLng(
+      directLat: day?.lokasiAwalLat,
+      directLng: day?.lokasiAwalLng,
+      locId: day?.lokasiAwalId,
+      locName: day?.lokasiAwal ?? widget.startLocation,
+    );
+
+    final endPoint = _resolveLocationLatLng(
+      directLat: day?.lokasiAkhirLat,
+      directLng: day?.lokasiAkhirLng,
+      locId: day?.lokasiAkhirId,
+      locName: day?.lokasiAkhir ?? widget.startLocation,
+    );
+
+    return [
+      startPoint,
+      for (final item in items) _resolveItemLatLng(item),
+      endPoint,
+    ];
+  }
+
+  String? _buildDayOsmCacheKey(int dayIndex) {
+    final waypoints = _resolveDayWaypoints(dayIndex);
+    if (waypoints.whereType<LatLng>().length < 2) return null;
+    final signature = waypoints
+        .map(
+          (w) => w == null
+              ? 'null'
+              : '${w.latitude.toStringAsFixed(5)},${w.longitude.toStringAsFixed(5)}',
+        )
+        .join(';');
+    return '$dayIndex|$signature';
+  }
+
+  _DayOsmSummary? _getOsmSummaryForDay(int dayIndex) {
+    final key = _buildDayOsmCacheKey(dayIndex);
+    if (key == null) return null;
+    return _osmCache[key];
+  }
+
+  String _formatDistance(double meters) {
+    if (meters < 1000) {
+      return '${meters.round()} m';
+    }
+    return '${(meters / 1000).toStringAsFixed(1)} km';
+  }
+
+  String _formatDuration(double seconds, {bool approximate = false}) {
+    final prefix = approximate ? '~' : '';
+    final totalMinutes = (seconds / 60).round().clamp(1, 1440);
+    if (totalMinutes < 60) {
+      return '$prefix$totalMinutes menit';
+    }
+    final hours = totalMinutes ~/ 60;
+    final mins = totalMinutes % 60;
+    if (mins == 0) return '$prefix$hours jam';
+    return '$prefix$hours jam $mins menit';
+  }
+
+  Future<void> _ensureOsmDistanceForDay(int dayIndex) async {
+    final key = _buildDayOsmCacheKey(dayIndex);
+    if (key == null) return;
+    if (_osmCache.containsKey(key) || _osmLoadingKeys.contains(key)) return;
+
+    final waypoints = _resolveDayWaypoints(dayIndex);
+    _osmLoadingKeys.add(key);
+    if (mounted) setState(() {});
+
+    try {
+      final segmentCount = waypoints.length - 1;
+      final segments = <_OsmSegmentMetric>[];
+      double totalMeters = 0;
+      bool usedOsrm = false;
+
+      // Kumpulkan index waypoint yang koordinatnya valid
+      final validIndices = <int>[];
+      for (int i = 0; i < waypoints.length; i++) {
+        if (waypoints[i] != null) validIndices.add(i);
+      }
+
+      final Map<int, _OsmSegmentMetric> directPairResults = {};
+      if (validIndices.length >= 2) {
+        final coordPath = validIndices
+            .map((idx) => '${waypoints[idx]!.longitude},${waypoints[idx]!.latitude}')
+            .join(';');
+
+        try {
+          final uri = Uri.parse(
+            '${AppConstants.osrmBaseUrl}/$coordPath?overview=false&steps=false',
+          );
+          final response = await http
+              .get(uri, headers: {'Accept': 'application/json'})
+              .timeout(const Duration(seconds: 10));
+
+          if (response.statusCode == 200) {
+            final data = jsonDecode(response.body);
+            if (data['code'] == 'Ok' &&
+                data['routes'] is List &&
+                (data['routes'] as List).isNotEmpty) {
+              final legs = data['routes'][0]['legs'];
+              if (legs is List && legs.length == validIndices.length - 1) {
+                usedOsrm = true;
+                for (int j = 0; j < legs.length; j++) {
+                  final fromIdx = validIndices[j];
+                  final toIdx = validIndices[j + 1];
+                  // Simpan hanya untuk pasangan berurutan langsung
+                  if (toIdx == fromIdx + 1) {
+                    final dist = (legs[j]['distance'] as num?)?.toDouble() ?? 0.0;
+                    final dur = (legs[j]['duration'] as num?)?.toDouble() ?? 0.0;
+                    directPairResults[fromIdx] = _OsmSegmentMetric(
+                      durationText: _formatDuration(dur),
+                      distanceText: _formatDistance(dist),
+                      routeLabel: 'Rute jalan OSM',
+                      distanceMeters: dist,
+                    );
+                  }
+                }
+              }
+            }
+          }
+        } catch (e) {
+          debugPrint('OSRM route fetch error, fallback Haversine: $e');
+        }
+      }
+
+      const haversine = Distance();
+      for (int i = 0; i < segmentCount; i++) {
+        final existing = directPairResults[i];
+        if (existing != null) {
+          segments.add(existing);
+          totalMeters += existing.distanceMeters;
+          continue;
+        }
+
+        final a = waypoints[i];
+        final b = waypoints[i + 1];
+        if (a != null && b != null) {
+          final meters = haversine.as(LengthUnit.Meter, a, b);
+          // Estimasi waktu tempuh rata-rata 35 km/jam (~9.72 m/s) jika OSRM offline
+          final estSeconds = (meters / 9.72).clamp(60.0, 86400.0);
+          totalMeters += meters;
+          segments.add(
+            _OsmSegmentMetric(
+              durationText: _formatDuration(estSeconds, approximate: true),
+              distanceText: '~${_formatDistance(meters)}',
+              routeLabel: 'Estimasi jarak OSM',
+              distanceMeters: meters,
+            ),
+          );
+        } else {
+          segments.add(
+            const _OsmSegmentMetric(
+              durationText: '-',
+              distanceText: 'Koordinat belum tersedia',
+              routeLabel: 'Perlu koordinat lokasi',
+            ),
+          );
+        }
+      }
+
+      _osmCache[key] = _DayOsmSummary(
+        segments: segments,
+        totalDistanceMeters: totalMeters,
+        isOsrm: usedOsrm,
+      );
+    } finally {
+      _osmLoadingKeys.remove(key);
+      if (mounted) setState(() {});
+    }
+  }
+
   List<Map<String, dynamic>> _getDestinationsForDay(int dayIndex) {
     if (_days.isNotEmpty) {
       final matchingDays = _days.where((d) => d.urutanHari == dayIndex + 1);
 
       if (matchingDays.isNotEmpty) {
-        final dayItems = matchingDays.first.itemPerjalanan.toList();
+        final matchedDay = matchingDays.first;
+        final dayDate = matchedDay.tanggal ?? _getDateForDay(dayIndex);
+        final dayItems =
+            matchedDay.itemPerjalanan.take(_maxItemsPerDay).toList();
 
         if (dayItems.isNotEmpty) {
           return dayItems.map((item) {
@@ -2643,25 +3802,177 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
 
             final startTime = formatTime(item.departureTime);
             final endTime = formatTime(item.arrivalTime);
+            final visitSchedule = '$startTime - $endTime WIB';
 
             final isRestaurant = lowType.contains('restoran');
+
+            Map<String, dynamic>? matchedPickerDest;
+            if (item.destinasiId.isNotEmpty) {
+              for (final dest in _availableDestinations) {
+                if (dest['id']?.toString() == item.destinasiId) {
+                  matchedPickerDest = dest;
+                  break;
+                }
+              }
+            }
+
+            List<Map<String, dynamic>> schedules = item.jamOperasis;
+            if (schedules.isEmpty &&
+                matchedPickerDest != null &&
+                matchedPickerDest['jam_operasis'] is List) {
+              schedules = (matchedPickerDest['jam_operasis'] as List)
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList();
+            }
+
+            final openingHours = ItemPerjalananModel.formatOpeningHoursForWeekday(
+              schedules,
+              dayDate.weekday,
+            );
+            final openingHoursDetail =
+                ItemPerjalananModel.formatAllOpeningHours(schedules);
+            final isClosed = openingHours.toLowerCase().startsWith('tutup');
+
+            // Harga per destinasi (dari item.destinasi atau fallback picker)
+            double itemPrice = item.estimasiBiaya;
+            if (itemPrice <= 0 && matchedPickerDest != null) {
+              final rawPrice = matchedPickerDest['price'];
+              itemPrice = rawPrice is num
+                  ? rawPrice.toDouble()
+                  : double.tryParse(rawPrice?.toString() ?? '') ?? 0;
+            }
+            final costEstimate = ItemPerjalananModel.formatCostEstimate(
+              itemPrice,
+              isRestaurant: isRestaurant,
+            );
+
+            // Daftar foto destinasi untuk carousel
+            final rawPaths = <String>[...item.rawPhotoPaths];
+            if (rawPaths.isEmpty && matchedPickerDest != null) {
+              final pickerFotos = matchedPickerDest['foto_destinasis'];
+              if (pickerFotos is List) {
+                for (final f in pickerFotos) {
+                  if (f is Map) {
+                    final u = (f['link_photo'] ??
+                            f['url_foto_destinasi'] ??
+                            f['url_foto_restoran'] ??
+                            f['foto'])
+                        ?.toString()
+                        .trim();
+                    if (u != null && u.isNotEmpty && !rawPaths.contains(u)) {
+                      rawPaths.add(u);
+                    }
+                  }
+                }
+              }
+              final singlePhoto = matchedPickerDest['photo']?.toString().trim();
+              if (singlePhoto != null &&
+                  singlePhoto.isNotEmpty &&
+                  !rawPaths.contains(singlePhoto)) {
+                rawPaths.add(singlePhoto);
+              }
+            }
+            final photoCandidates = rawPaths
+                .map(
+                  (p) => TripPlanService.resolveAdminPhotoCandidates(
+                    p,
+                    isRestaurant: isRestaurant,
+                  ),
+                )
+                .where((list) => list.isNotEmpty)
+                .toList();
+
+            final rawDesc = (item.destinasi?['deskripsi'] ??
+                    matchedPickerDest?['desc'] ??
+                    '')
+                .toString()
+                .trim();
+
+            final categories = <String>[...item.categoryNames];
+            if (categories.isEmpty && matchedPickerDest != null) {
+              final rawKats = matchedPickerDest['kategoris'];
+              if (rawKats is List) {
+                for (final k in rawKats) {
+                  final name = k is Map
+                      ? (k['nama_kategori'] ?? k['name'] ?? '').toString().trim()
+                      : k.toString().trim();
+                  if (name.isNotEmpty && !categories.contains(name)) {
+                    categories.add(name);
+                  }
+                }
+              }
+              final singleKat =
+                  (matchedPickerDest['category'] ?? '').toString().trim();
+              if (singleKat.isNotEmpty && !categories.contains(singleKat)) {
+                categories.add(singleKat);
+              }
+            }
+            if (categories.isEmpty && kategori.isNotEmpty) {
+              categories.add(kategori);
+            }
+
+            final facilities = <String>[...item.facilities];
+            if (facilities.isEmpty &&
+                matchedPickerDest != null &&
+                matchedPickerDest['fasilitas'] is List) {
+              for (final f in matchedPickerDest['fasilitas'] as List) {
+                final name = f is Map
+                    ? (f['nama_fasilitas'] ?? f['name'] ?? '').toString().trim()
+                    : f.toString().trim();
+                if (name.isNotEmpty && !facilities.contains(name)) {
+                  facilities.add(name);
+                }
+              }
+            }
+
+            final kecamatan = item.kecamatanName.isNotEmpty
+                ? item.kecamatanName
+                : (matchedPickerDest?['area'] ?? '').toString().trim();
+            final address = item.alamatDetail.isNotEmpty
+                ? item.alamatDetail
+                : (matchedPickerDest?['alamat'] ?? '').toString().trim();
+            final typeFood = item.typeFood.isNotEmpty
+                ? item.typeFood
+                : (matchedPickerDest?['type_food'] ?? '').toString().trim();
+            final subtitle = isRestaurant
+                ? (typeFood.isNotEmpty
+                    ? 'Kuliner $typeFood • Batam'
+                    : 'Kuliner Kota Batam')
+                : 'Destinasi Wisata Kota Batam';
+            final primaryCategory = categories.isNotEmpty
+                ? categories.first
+                : (kategori.isNotEmpty ? kategori : item.type);
+            final thirdValue =
+                isRestaurant && typeFood.isNotEmpty ? typeFood : primaryCategory;
 
             return {
               'id_item': item.idItem,
               'destination_id': item.destinasiId,
+              'isRestaurant': isRestaurant,
               'emoji': emoji,
               'timeOfDay': timeOfDay,
-              'timeSlot': '$startTime - $endTime WIB',
+              'timeSlot': visitSchedule,
+              'visitSchedule': visitSchedule,
+              'openingHours': openingHours,
+              'openingHoursDetail': openingHoursDetail,
+              'isClosed': isClosed,
+              'photoCandidates': photoCandidates,
               'title': item.destinationName,
-              'category': kategori.isNotEmpty ? kategori : item.type,
-              'desc': isRestaurant
-                  ? 'Destinasi kuliner rekomendasi di Pulau Batam.'
-                  : 'Destinasi wisata rekomendasi di Pulau Batam.',
+              'subtitle': subtitle,
+              'kecamatan': kecamatan,
+              'address': address,
+              'categories': categories,
+              'facilities': facilities,
+              'thirdValue': thirdValue,
+              'category': primaryCategory,
+              'desc': rawDesc.isNotEmpty
+                  ? rawDesc
+                  : (isRestaurant
+                        ? 'Destinasi kuliner rekomendasi di Pulau Batam.'
+                        : 'Destinasi wisata rekomendasi di Pulau Batam.'),
               'duration': '$startTime s.d. $endTime',
-              'costEstimate': 'Lihat estimasi biaya harian',
-              'nextTransitDuration': '15 menit',
-              'nextTransitDistance': '5.5 km',
-              'nextTransitRoute': 'via Jalur Lintas Batam',
+              'costEstimate': costEstimate,
             };
           }).toList();
         }
@@ -2672,5 +3983,317 @@ class _TripItineraryPageState extends State<TripItineraryPage> {
     // mulai dari if (dayIndex == 0) sampai akhir fungsi.
 
     return [];
+  }
+}
+
+class _FallbackNetworkImage extends StatefulWidget {
+  final List<String> candidates;
+  final BoxFit fit;
+  final Widget Function()? loadingBuilder;
+  final Widget Function() errorBuilder;
+
+  const _FallbackNetworkImage({
+    required this.candidates,
+    required this.fit,
+    this.loadingBuilder,
+    required this.errorBuilder,
+  });
+
+  @override
+  State<_FallbackNetworkImage> createState() => _FallbackNetworkImageState();
+}
+
+class _FallbackNetworkImageState extends State<_FallbackNetworkImage> {
+  int _candidateIndex = 0;
+
+  @override
+  void didUpdateWidget(covariant _FallbackNetworkImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.candidates.length != widget.candidates.length ||
+        (widget.candidates.isNotEmpty &&
+            oldWidget.candidates.isNotEmpty &&
+            oldWidget.candidates.first != widget.candidates.first)) {
+      _candidateIndex = 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.candidates.isEmpty ||
+        _candidateIndex >= widget.candidates.length) {
+      return widget.errorBuilder();
+    }
+
+    final url = widget.candidates[_candidateIndex];
+    return Image.network(
+      url,
+      fit: widget.fit,
+      loadingBuilder: (_, child, progress) {
+        if (progress == null) return child;
+        return widget.loadingBuilder?.call() ?? const SizedBox.shrink();
+      },
+      errorBuilder: (_, _, _) {
+        if (_candidateIndex + 1 < widget.candidates.length) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() => _candidateIndex++);
+            }
+          });
+          return widget.loadingBuilder?.call() ?? const SizedBox.shrink();
+        }
+        return widget.errorBuilder();
+      },
+    );
+  }
+}
+
+class _DestinationPhotoCarousel extends StatefulWidget {
+  final List<List<String>> photoCandidates;
+  final String title;
+  final String fallbackEmoji;
+  final double width;
+  final double height;
+  final void Function(int index)? onTapPhoto;
+
+  const _DestinationPhotoCarousel({
+    super.key,
+    required this.photoCandidates,
+    required this.title,
+    required this.fallbackEmoji,
+    required this.width,
+    required this.height,
+    this.onTapPhoto,
+  });
+
+  @override
+  State<_DestinationPhotoCarousel> createState() =>
+      _DestinationPhotoCarouselState();
+}
+
+class _DestinationPhotoCarouselState extends State<_DestinationPhotoCarousel> {
+  late final PageController _pageController;
+  int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DestinationPhotoCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_currentIndex >= widget.photoCandidates.length &&
+        widget.photoCandidates.isNotEmpty) {
+      _currentIndex = 0;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = widget.photoCandidates;
+
+    if (photos.isEmpty) {
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              widget.fallbackEmoji,
+              style: const TextStyle(fontSize: 28),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Belum ada foto',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 9.5,
+                color: Colors.grey.shade500,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: widget.width,
+      height: widget.height,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
+              controller: _pageController,
+              itemCount: photos.length,
+              onPageChanged: (idx) {
+                if (mounted) {
+                  setState(() => _currentIndex = idx);
+                }
+              },
+              itemBuilder: (_, idx) {
+                return GestureDetector(
+                  onTap: () => widget.onTapPhoto?.call(idx),
+                  child: _FallbackNetworkImage(
+                    candidates: photos[idx],
+                    fit: BoxFit.cover,
+                    loadingBuilder: () => Container(
+                      color: const Color(0xFFF1F5F9),
+                      child: const Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor:
+                                AlwaysStoppedAnimation(AppColors.primary),
+                          ),
+                        ),
+                      ),
+                    ),
+                    errorBuilder: () => Container(
+                      color: const Color(0xFFF1F5F9),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            widget.fallbackEmoji,
+                            style: const TextStyle(fontSize: 24),
+                          ),
+                          const SizedBox(height: 2),
+                          Icon(
+                            Icons.broken_image_outlined,
+                            size: 16,
+                            color: Colors.grey.shade400,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            if (photos.length > 1) ...[
+              // Badge jumlah foto di pojok kanan atas
+              Positioned(
+                top: 6,
+                right: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${_currentIndex + 1}/${photos.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+              // Tombol panah geser kiri/kanan agar tetap mudah diakses
+              if (_currentIndex > 0)
+                Positioned(
+                  left: 3,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: InkWell(
+                      onTap: () => _pageController.previousPage(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.chevron_left,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_currentIndex < photos.length - 1)
+                Positioned(
+                  right: 3,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: InkWell(
+                      onTap: () => _pageController.nextPage(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.chevron_right,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              // Indikator titik carousel di bawah
+              Positioned(
+                bottom: 5,
+                left: 0,
+                right: 0,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(photos.length, (idx) {
+                    final active = idx == _currentIndex;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      width: active ? 10 : 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: active ? Colors.white : Colors.white54,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
