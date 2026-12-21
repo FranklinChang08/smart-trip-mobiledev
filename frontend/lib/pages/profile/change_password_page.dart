@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:frontend/components/app_notification.dart';
 import 'package:frontend/components/font/manrope_font.dart';
 import 'package:frontend/core/theme/app_colors.dart';
+import 'package:frontend/pages/login_page.dart';
 import 'package:frontend/pages/profile/widgets/password_strength_meter.dart';
 import 'package:frontend/pages/profile/widgets/profile_text_field.dart';
 import 'package:frontend/services/auth_service.dart';
@@ -268,7 +269,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted) return;
-      Navigator.pop(context, true);
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context, true);
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const LoginPage()),
+        );
+      }
     } else {
       AppNotification.showError(
         context,
@@ -374,8 +382,13 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 setState(() => _forgotStep = 1);
               } else if (_forgotStep == 3) {
                 setState(() => _forgotStep = 2);
-              } else {
+              } else if (Navigator.canPop(context)) {
                 Navigator.pop(context);
+              } else {
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LoginPage()),
+                );
               }
             },
           ),

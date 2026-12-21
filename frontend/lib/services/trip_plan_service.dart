@@ -21,8 +21,7 @@ class TripPlanService {
         : 'http://127.0.0.1:8000/api';
   }
 
-  /// Menghasilkan daftar kandidat URL foto sesuai penyimpanan Web Admin (`storage/{link_photo}`)
-  /// dengan cadangan endpoint API (`/api/wisata/foto/...` atau `/api/restoran/foto/...`) dan host aktif.
+  /// Menghasilkan daftar kandidat URL foto sesuai penyimpanan 
   static List<String> resolveAdminPhotoCandidates(
     String rawPath, {
     required bool isRestaurant,
@@ -62,7 +61,7 @@ class TripPlanService {
 
     final folder = isRestaurant ? 'restoran' : 'wisata';
 
-    // Prioritaskan URL storage persis seperti Web Admin (`asset('storage/' . link_photo)`)
+    //  URL storage persis seperti Web Admin 
     addUnique('$storageBaseUrl/storage/$clean');
     addUnique('${ApiService.storageBaseUrl}/storage/$clean');
 
