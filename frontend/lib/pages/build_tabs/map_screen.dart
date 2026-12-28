@@ -5,7 +5,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/components/widget/custom_marker.dart';
 import 'package:frontend/components/widget/map_controls.dart';
-import 'package:frontend/components/widget/search_bar_widget.dart';
 import 'package:frontend/core/utils/app_contains.dart';
 import 'package:frontend/models/route_planner_models.dart';
 import 'package:frontend/models/route_state.dart';
@@ -19,11 +18,11 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
-  /// Mode 1: Navigasi tunggal dari lokasi saat ini ke 1 destinasi
+  /// Mode 1: Navigasi tunggal dari Detail Destinasi
   final Map<String, dynamic>? targetDestination;
   final bool useCurrentLocationAsStart;
 
-  /// Mode 2: Multi-destinasi (Titik Awal -> Destinasi 1..N -> Titik Akhir)
+  /// Mode 2: Multi-destinasi khusus Hari Perjalanan (maks 8 tujuan)
   final List? initialWaypoints;
   final bool autoRouteMultiDestination;
 
@@ -45,7 +44,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   bool _mapReady = false;
   bool _initialCentered = false;
 
-  // State lokal khusus rute yang dikirim dari TripItineraryPage
+  // State lokal khusus rute yang dikirim dari Detail Destinasi / Hari Perjalanan
   bool _isLoadingItineraryRoute = false;
   List<LatLng> _itineraryPolyline = [];
   List _itineraryWaypoints = [];
@@ -58,17 +57,61 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       widget.targetDestination != null ||
       (widget.initialWaypoints != null && widget.initialWaypoints!.isNotEmpty);
 
+  /// Bersihkan semua bekas routing & pin (lokal + global provider)
+  void _clearAllRoutes({bool clearItineraryState = true}) {
+    if (clearItineraryState && mounted) {
+      setState(() {
+        _itineraryPolyline = [];
+        _itineraryWaypoints = [];
+        _itineraryLegs = [];
+        _itineraryTotalDistance = 0;
+        _itineraryTotalDuration = 0;
+        _didTriggerItineraryRoute = false;
+      });
+    }
+
+    // Bersihkan selectedPlace & multiRouteProvider agar tidak nyangkut saat buka Map lagi
+    ref.read(selectedPlaceProvider.notifier).state = null;
+    ref.read(multiRouteProvider.notifier).resetAll();
+  }
+
   @override
   void initState() {
     super.initState();
-    // Jika dibuka dalam mode multi-destinasi dari TripItineraryPage, langsung hitung rute
-    if (widget.autoRouteMultiDestination &&
-        widget.initialWaypoints != null &&
-        widget.initialWaypoints!.length >= 2) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _loadItineraryMultiRoute(widget.initialWaypoints!);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      if (_isItineraryMode) {
+        // Pastikan bekas rute sebelumnya bersih dulu sebelum memuat rute baru
+        _clearAllRoutes(clearItineraryState: false);
+
+        if (widget.autoRouteMultiDestination &&
+            widget.initialWaypoints != null &&
+            widget.initialWaypoints!.length >= 2) {
+          _loadItineraryMultiRoute(widget.initialWaypoints!);
+        }
+      } else {
+        // Jika dibuka langsung sebagai tab Map biasa, wajib mulai clean tanpa rute nyangkut
+        _clearAllRoutes();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    // Saat halaman MapScreen ditutup (misal kembali dari Detail Destinasi / Hari Perjalanan),
+    // bersihkan state global agar tidak nyangkut saat Map dibuka lagi.
+    if (_isItineraryMode) {
+      Future.microtask(() {
+        try {
+          ref.read(selectedPlaceProvider.notifier).state = null;
+          ref.read(multiRouteProvider.notifier).resetAll();
+        } catch (_) {
+          // Abaikan jika container/ref sudah di-unmount
+        }
       });
     }
+    super.dispose();
   }
 
   String _formatDistance(double meters) {
@@ -113,7 +156,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     await _loadItineraryMultiRoute(waypoints);
   }
 
-  /// Hitung rute OSRM berurutan untuk daftar waypoints (2 titik maupun multi-destinasi)
+  /// Hitung rute OSRM berurutan untuk daftar waypoints (2 titik maupun multi-destinasi Hari Perjalanan)
   Future<void> _loadItineraryMultiRoute(List rawWaypoints) async {
     final validPoints = rawWaypoints.where((w) {
       return w['latitude'] is num && w['longitude'] is num;
@@ -228,7 +271,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           .fitCamera(
             CameraFit.coordinates(
               coordinates: points,
-              padding: const EdgeInsets.fromLTRB(56, 110, 56, 250),
+              padding: const EdgeInsets.fromLTRB(56, 120, 56, 250),
             ),
           );
     }
@@ -253,7 +296,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       return;
     }
 
-    // 3. Logika multiRouteProvider bawaan Anda
+    // 3. Logika multiRouteProvider bawaan (maks 5 destinasi)
     final multiState = ref.read(multiRouteProvider);
     final routePoints = <LatLng>[
       ...multiState.polylinePoints,
@@ -291,12 +334,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
 
     if (shouldShowRoute == true && mounted && _mapReady) {
-      // Kosongkan rute itinerary lokal jika user memilih edit dari MultiDestinationPlannerPage
+      // Hapus bekas rute Detail Destinasi / Hari Perjalanan, lalu gunakan hasil rute baru
       setState(() {
         _itineraryPolyline = [];
         _itineraryWaypoints = [];
         _itineraryLegs = [];
+        _itineraryTotalDistance = 0;
+        _itineraryTotalDuration = 0;
+        _didTriggerItineraryRoute = false;
       });
+      ref.read(selectedPlaceProvider.notifier).state = null;
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_mapReady) return;
@@ -503,7 +550,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             ],
           ),
 
-          // Bilah Pencarian Atas + Tombol Back jika dibuka via Navigator.push
+          // Header Atas: Menggantikan SearchBar dengan kartu Multi Destinasi detail
           Positioned(
             top: MediaQuery.of(context).padding.top + 12,
             left: 16,
@@ -520,20 +567,110 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                         Icons.arrow_back_rounded,
                         color: Colors.black87,
                       ),
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () {
+                        _clearAllRoutes();
+                        Navigator.of(context).pop();
+                      },
                     ),
                   ),
                   const SizedBox(width: 8),
                 ],
-                const Expanded(child: SearchBarWidget()),
+                Expanded(
+                  child: Material(
+                    elevation: 4,
+                    shadowColor: Colors.black26,
+                    borderRadius: BorderRadius.circular(18),
+                    color: Colors.white,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: _openMultiRoutePlanner,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF00AA13).withAlpha(24),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.alt_route_rounded,
+                                size: 20,
+                                color: Color(0xFF00AA13),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    hasItineraryRoute
+                                        ? 'Rute Hari Perjalanan'
+                                        : (hasMultiRoute
+                                              ? 'Rute Multi Destinasi'
+                                              : 'Atur Multi Destinasi'),
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF111827),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    hasMultiRoute
+                                        ? '$validStopCount tujuan • Tap untuk ubah / buat rute baru'
+                                        : 'Pilih titik awal & hingga 5 destinasi',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF00AA13),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                hasMultiRoute ? 'Ubah' : 'Atur',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
 
-          // Indikator loading saat menghitung rute dari TripItineraryPage
+          // Indikator loading saat menghitung rute dari Detail Destinasi / Hari Perjalanan
           if (_isLoadingItineraryRoute)
             Positioned(
-              top: MediaQuery.of(context).padding.top + 72,
+              top: MediaQuery.of(context).padding.top + 82,
               left: 0,
               right: 0,
               child: Center(
@@ -584,62 +721,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             child: const MapControls(),
           ),
 
-          // Tombol Multi Destination
-          if (!hasMultiRoute && !_isItineraryMode)
-            Positioned(
-              left: 16,
-              bottom: bottomPadding + 20,
-              child: Material(
-                elevation: 4,
-                shadowColor: Colors.black26,
-                borderRadius: BorderRadius.circular(28),
-                color: Colors.white,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(28),
-                  onTap: _openMultiRoutePlanner,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF00AA13).withAlpha(24),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.alt_route_rounded,
-                            size: 16,
-                            color: Color(0xFF00AA13),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        const Text(
-                          'Multi Destination',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF111827),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: Colors.black54,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
           // Kartu Ringkasan Total & Rincian Per Segmen (Scrollable jika > 5 baris)
           if (hasMultiRoute)
             Positioned(
@@ -656,24 +737,14 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 stopCount: validStopCount,
                 legs: hasItineraryRoute ? _itineraryLegs : multiState.legs,
                 onEditRoute: _openMultiRoutePlanner,
-                onClearRoute: () {
-                  if (hasItineraryRoute) {
-                    setState(() {
-                      _itineraryPolyline = [];
-                      _itineraryWaypoints = [];
-                      _itineraryLegs = [];
-                    });
-                  } else {
-                    ref.read(multiRouteProvider.notifier).resetAll();
-                  }
-                },
+                onClearRoute: () => _clearAllRoutes(),
               ),
             ),
 
           // Banner Error Lokasi
           if (location.error != null)
             Positioned(
-              top: MediaQuery.of(context).padding.top + 80,
+              top: MediaQuery.of(context).padding.top + 88,
               left: 16,
               right: 16,
               child: Material(

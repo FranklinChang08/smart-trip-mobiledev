@@ -29,4 +29,5 @@ class LinkWebsite extends Model
     {
         return $this->morphTo();
     }
+
 }

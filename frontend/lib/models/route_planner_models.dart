@@ -47,7 +47,9 @@ class WaypointEntry {
 }
 
 class MultiRouteState {
-  static const int maxDestinations = 8;
+  /// Batas maksimal Multi Destinasi umum = 5.
+  /// (Khusus Hari Perjalanan / TripItineraryPage tetap ditangani lokal di MapScreen hingga 8 titik.)
+  static const int maxDestinations = 5;
   static const int minDestinations = 1;
 
   final WaypointEntry origin;
@@ -97,7 +99,7 @@ class MultiRouteState {
     if (totalMinutes < 60) return '$totalMinutes mnt';
     final hours = totalMinutes ~/ 60;
     final mins = totalMinutes % 60;
-    return mins == 0 ? '$hours jam' : '$hours jam$mins mnt';
+    return mins == 0 ? '$hours jam' : '$hours jam $mins mnt';
   }
 
   MultiRouteState copyWith({
@@ -232,6 +234,6 @@ class RouteLegSummary {
     if (totalMinutes < 60) return '$totalMinutes mnt';
     final hours = totalMinutes ~/ 60;
     final mins = totalMinutes % 60;
-    return mins == 0 ? '$hours jam' : '$hours jam$mins mnt';
+    return mins == 0 ? '$hours jam' : '$hours jam $mins mnt';
   }
 }

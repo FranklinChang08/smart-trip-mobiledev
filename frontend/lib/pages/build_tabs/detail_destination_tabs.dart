@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -7,13 +8,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/components/font/manrope_font.dart';
 import 'package:frontend/core/theme/app_colors.dart';
 import 'package:frontend/core/utils/app_contains.dart';
-import 'package:frontend/models/place_models.dart';
 import 'package:frontend/pages/build_tabs/map_screen.dart';
-import 'package:frontend/provider/location_provider.dart';
-import 'package:frontend/provider/multi_route_provider.dart';
 import 'package:frontend/services/api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class DetailDestinationTabs extends ConsumerStatefulWidget {
   final String wisataId;
@@ -237,6 +236,25 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     }
 
     return result;
+  }
+
+  IconData _platformIcon(String urlFrom) {
+    final lower = urlFrom.toLowerCase();
+    if (lower.contains('youtube')) return Icons.play_circle_outline_rounded;
+    if (lower.contains('instagram') ||
+        lower.contains('tiktok') ||
+        lower.contains('facebook')) {
+      return Icons.share_outlined;
+    }
+    if (lower.contains('whatsapp') || lower.contains('wa')) {
+      return Icons.chat_outlined;
+    }
+    if (lower.contains('traveloka') ||
+        lower.contains('agoda') ||
+        lower.contains('tiket')) {
+      return Icons.confirmation_number_outlined;
+    }
+    return Icons.link_rounded;
   }
 
   Future<void> _fetchDetailDestination() async {
@@ -480,7 +498,29 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
                   .compareTo(_dayOrderRank(b['hari'] ?? '')),
         );
 
-        // 5. Judul, Alamat, Harga, dan Tipe Sesuai Model & Controller
+        // 5. Ekstraksi daftar Link Website / Platform dari relasi `link_websites`
+        final rawLinks = destination['link_websites'] is List
+            ? destination['link_websites'] as List<dynamic>
+            : (destination['link_website'] is List
+                  ? destination['link_website'] as List<dynamic>
+                  : const <dynamic>[]);
+
+        final websiteLinks = [];
+        for (final item in rawLinks) {
+          if (item is Map) {
+            final linkUrl = (item['link_url'] ?? '').toString().trim();
+            if (linkUrl.isNotEmpty) {
+              final platform =
+                  (item['url_from'] ?? 'Website').toString().trim();
+              websiteLinks.add({
+                'url_from': platform.isEmpty ? 'Website' : platform,
+                'link_url': linkUrl,
+              });
+            }
+          }
+        }
+
+        // 6. Judul, Alamat, Harga, dan Tipe Sesuai Model & Controller
         final String title;
         final String location;
         final String priceLabel;
@@ -636,6 +676,7 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
             'description': description,
             'schedules': schedules,
             'facilities': extractedFacilities,
+            'website_links': websiteLinks,
             'link_on_maps': (destination['link_on_maps'] ?? '').toString(),
           };
           _isLoading = false;
@@ -654,13 +695,84 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Terjadi kesalahan jaringan atau format data. Periksa koneksi Anda.';
+        _errorMessage =
+            'Terjadi kesalahan jaringan atau format data. Periksa koneksi Anda.';
         _isLoading = false;
       });
     }
   }
 
+  /// Membuka link website / platform eksternal destinasi (Android & Web)
+  Future<void> _openExternalWebsite(String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tautan website destinasi belum tersedia.'),
+        ),
+      );
+      return;
+    }
+
+    final normalizedUrl =
+        trimmed.startsWith('http://') || trimmed.startsWith('https://')
+            ? trimmed
+            : 'https://$trimmed';
+
+    final uri = Uri.tryParse(normalizedUrl);
+    if (uri == null || !uri.hasAuthority) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Format tautan website tidak valid.'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      bool launched = false;
+
+      if (kIsWeb) {
+        // Khusus Web (Chrome, Edge, dll.) -> buka di tab baru
+        launched = await launchUrl(
+          uri,
+          mode: LaunchMode.platformDefault,
+          webOnlyWindowName: '_blank',
+        );
+      } else {
+        // Khusus Android / iOS -> buka di aplikasi browser eksternal
+        launched = await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
+        // Fallback jika perangkat tidak mengizinkan externalApplication langsung
+        if (!launched) {
+          launched = await launchUrl(
+            uri,
+            mode: LaunchMode.platformDefault,
+          );
+        }
+      }
+
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tidak dapat membuka tautan website tersebut.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal membuka browser: $e'),
+        ),
+      );
+    }
+  }
+
   /// Pin lokasi destinasi di MapScreen dan hitung rute dari posisi user
+  /// (menggunakan state lokal MapScreen agar tidak mengotori tab Map utama)
   Future<void> _openInAppMapAndRoute(Map<String, dynamic> data) async {
     final LatLng? coords = data['coords'] as LatLng?;
     if (coords == null) {
@@ -672,23 +784,21 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
       return;
     }
 
-    final place = PlaceModel(
-      shortName: data['title'].toString(),
-      displayName: '${data['title']} - ${data['location']}',
-      latLng: coords,
-      type: _normalizedJenis,
-    );
-
-    final userPos = ref.read(locationProvider).position;
-
-    await ref
-        .read(multiRouteProvider.notifier)
-        .setDirectRouteToDestination(destination: place, userPosition: userPos);
-
     if (!mounted) return;
 
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const MapScreen()));
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MapScreen(
+          targetDestination: {
+            'id': data['id'],
+            'name': data['title'].toString(),
+            'latitude': coords.latitude,
+            'longitude': coords.longitude,
+          },
+          useCurrentLocationAsStart: true,
+        ),
+      ),
+    );
   }
 
   void _openGalleryPreview(List<String> images, int initialIndex) {
@@ -810,6 +920,8 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     final gallery = (data['gallery'] as List<String>?) ?? const [];
     final facilities = (data['facilities'] as List<String>?) ?? const [];
     final schedules = (data['schedules'] as List?) ?? const [];
+    final websiteLinks =
+        (data['website_links'] as List?) ?? const [];
     final LatLng? coords = data['coords'] as LatLng?;
 
     return Stack(
@@ -1330,6 +1442,149 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
                         const SizedBox(height: 16),
                       ],
 
+                      // Informasi & Website Resmi (`link_websites` - sebelum Lokasi & Navigasi)
+                      if (websiteLinks.isNotEmpty) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: _cardDecoration(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.language_rounded,
+                                        color: AppColors.primary,
+                                        size: 19,
+                                      ),
+                                      SizedBox(width: 8),
+                                      ManropeFont(
+                                        'Informasi & Website Resmi',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  ManropeFont(
+                                    '${websiteLinks.length} Tautan',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.secondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              const ManropeFont(
+                                'Kunjungi website atau platform resmi untuk informasi tambahan destinasi ini.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.textSecondary,
+                                  height: 1.45,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Column(
+                                children: websiteLinks.map((link) {
+                                  final platform =
+                                      link['url_from'] ?? 'Website';
+                                  final url = link['link_url'] ?? '';
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => _openExternalWebsite(url),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.background,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: AppColors.border,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 34,
+                                              height: 34,
+                                              decoration: BoxDecoration(
+                                                color: AppColors.secondary
+                                                    .withAlpha(24),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Icon(
+                                                _platformIcon(platform),
+                                                size: 18,
+                                                color: AppColors.secondary,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  ManropeFont(
+                                                    platform,
+                                                    style: const TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color:
+                                                          AppColors.textPrimary,
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  ManropeFont(
+                                                    url,
+                                                    style: const TextStyle(
+                                                      fontSize: 11.5,
+                                                      color: AppColors
+                                                          .textSecondary,
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            const Icon(
+                                              Icons.open_in_new_rounded,
+                                              size: 18,
+                                              color: AppColors.secondary,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+
                       // Lokasi & Navigasi (Mini Map OSM + Tombol Buka Peta & Rute)
                       Container(
                         padding: const EdgeInsets.all(16),
@@ -1390,7 +1645,8 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
                                               TileLayer(
                                                 urlTemplate:
                                                     AppConstants.osmTileUrl,
-                                                userAgentPackageName: 'com.example.osm_flutter_map',
+                                                userAgentPackageName:
+                                                    'com.example.osm_flutter_map',
                                               ),
                                               MarkerLayer(
                                                 markers: [
@@ -1426,32 +1682,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
                                                 ],
                                               ),
                                             ],
-                                          ),
-                                          Positioned(
-                                            left: 8,
-                                            bottom: 8,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 4,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: Colors.black.withAlpha(
-                                                  160,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                '${coords.latitude.toStringAsFixed(5)}, ${coords.longitude.toStringAsFixed(5)}',
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 10.5,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ),
                                           ),
                                         ],
                                       )
@@ -1567,87 +1797,11 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 100),
                     ],
                   ),
                 ),
               ),
             ],
-          ),
-        ),
-
-        // Bottom Action Bar
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withAlpha(20),
-                  blurRadius: 10,
-                  offset: const Offset(0, -4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ManropeFont(
-                        data['price_label'].toString(),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      ManropeFont(
-                        data['price_value'].toString(),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.tertiary,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.add_shopping_cart,
-                    color: Colors.white,
-                    size: 18,
-                  ),
-                  label: const ManropeFont(
-                    '+ Tambahkan Itinerary',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ],
