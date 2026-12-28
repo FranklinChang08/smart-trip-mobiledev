@@ -122,6 +122,7 @@ class ExploreController extends Controller
             'kategoris',
             'jamOperasis',
             'fotoDestinasis',
+            'linkWebsites',
         ])->find($id);
 
         if (!$wisata) {
@@ -144,6 +145,7 @@ class ExploreController extends Controller
             'fasilitas',
             'jamOperasis',
             'fotoDestinasis',
+            'linkWebsites',
         ])->find($id);
 
         if (!$restoran) {
@@ -240,7 +242,7 @@ class ExploreController extends Controller
 
     public function showTitikLokasi(string $id)
     {
-        $transport = LokasiTransportasi::with(['kecamatan', 'fotoDestinasis', 'fasilitas'])->find($id);
+        $transport = LokasiTransportasi::with(['kecamatan', 'fotoDestinasis', 'fasilitas', 'linkWebsites',])->find($id);
         if ($transport) {
             return response()->json([
                 'success' => true,
@@ -251,7 +253,7 @@ class ExploreController extends Controller
             ]);
         }
 
-        $penginapan = Penginapan::with(['kecamatan', 'fotoDestinasis', 'kategoris', 'fasilitas'])->find($id);
+        $penginapan = Penginapan::with(['kecamatan', 'fotoDestinasis', 'kategoris', 'fasilitas', 'linkWebsites',])->find($id);
         if ($penginapan) {
             return response()->json([
                 'success' => true,
@@ -307,6 +309,7 @@ class ExploreController extends Controller
             'fotoDestinasis',
             'kategoris',
             'fasilitas',
+            'linkWebsites',
         ])->find($id);
 
         if (!$penginapan) {
