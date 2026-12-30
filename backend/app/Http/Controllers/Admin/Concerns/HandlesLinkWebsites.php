@@ -13,7 +13,7 @@ trait HandlesLinkWebsites
     protected function linkWebsiteValidationRules(): array
     {
         return [
-            'link_websites' => ['nullable', 'array'],
+            'link_websites' => ['nullable', 'array', 'max:5'],
             'link_websites.*' => ['nullable', 'array:url_from,link_url'],
             'link_websites.*.url_from' => [
                 'nullable',
@@ -36,6 +36,7 @@ trait HandlesLinkWebsites
     protected function linkWebsiteValidationMessages(): array
     {
         return [
+            'link_websites.max' => 'Maksimal 5 link website yang dapat ditambahkan.',
             'link_websites.*.url_from.required_with' => 'Sumber atau nama platform link wajib diisi jika URL diisi.',
             'link_websites.*.url_from.max' => 'Sumber link maksimal 100 karakter.',
             'link_websites.*.link_url.required_with' => 'URL website wajib diisi jika sumber link diisi.',
@@ -51,7 +52,11 @@ trait HandlesLinkWebsites
     {
         $model->linkWebsites()->delete();
 
+        $savedCount = 0;
         foreach ($rawLinks as $entry) {
+            if ($savedCount >= 5) {
+                break;
+            }
             if (!is_array($entry)) {
                 continue;
             }
@@ -68,6 +73,7 @@ trait HandlesLinkWebsites
                 'url_from' => $urlFrom,
                 'link_url' => $linkUrl,
             ]);
+            $savedCount++;
         }
     }
 }

@@ -3,16 +3,13 @@ import 'package:frontend/components/font/manrope_font.dart';
 import 'package:frontend/core/theme/app_colors.dart';
 import 'package:frontend/components/trip_plan/trip_plan_models.dart';
 
-/// Mengisi Preferensi Perjalanan (Minat Wisata, Kecamatan, dan Kuliner)
+/// Mengisi Preferensi Perjalanan (Minat Wisata dan Kuliner)
 class TripStep2Form extends StatefulWidget {
   final Set<String> selectedThemes;
   final List<TripThemeModel> availableThemes;
-  final Set<String> selectedAreas;
-  final List<TripAreaModel> availableAreas;
   final bool isHalalOnly;
   final bool isSeafoodSpecialist;
   final ValueChanged<String> onToggleTheme;
-  final ValueChanged<String> onToggleArea;
   final ValueChanged<bool> onToggleHalal;
   final ValueChanged<bool> onToggleSeafood;
 
@@ -30,12 +27,9 @@ class TripStep2Form extends StatefulWidget {
     super.key,
     required this.selectedThemes,
     this.availableThemes = kTripThemes,
-    required this.selectedAreas,
-    this.availableAreas = kBatamKecamatanList,
     required this.isHalalOnly,
     required this.isSeafoodSpecialist,
     required this.onToggleTheme,
-    required this.onToggleArea,
     required this.onToggleHalal,
     required this.onToggleSeafood,
     this.selectedVisitTimes,
@@ -54,17 +48,12 @@ class TripStep2Form extends StatefulWidget {
 }
 
 class _TripStep2FormState extends State<TripStep2Form> {
-  final TextEditingController _kecamatanSearchController =
-      TextEditingController();
-  String _kecamatanSearchQuery = '';
-  bool _isExpandedKecamatan = false;
-
   final TextEditingController _themeSearchController = TextEditingController();
   String _themeSearchQuery = '';
+  String _selectedTypeFilter = 'Semua';
 
   @override
   void dispose() {
-    _kecamatanSearchController.dispose();
     _themeSearchController.dispose();
     super.dispose();
   }
@@ -77,8 +66,6 @@ class _TripStep2FormState extends State<TripStep2Form> {
         _buildStep2Banner(),
         const SizedBox(height: 16),
         _buildThemesSection(),
-        const SizedBox(height: 16),
-        _buildAreasSection(),
         const SizedBox(height: 16),
         _buildFoodPreferencesSection(),
         const SizedBox(height: 16),
@@ -375,7 +362,7 @@ class _TripStep2FormState extends State<TripStep2Form> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Tentukan minat wisata, kecamatan tujuan, serta preferensi kuliner Anda. Susunan rekomendasi perjalanan akan otomatis dirangkai sesuai pilihan Anda.',
+            'Tentukan minat wisata & restoran serta preferensi kuliner Anda. Kecamatan akan menyesuaikan otomatis dengan destinasi yang dipilih pada itinerary.',
             style: TextStyle(
               fontSize: 12,
               height: 1.5,
@@ -387,13 +374,18 @@ class _TripStep2FormState extends State<TripStep2Form> {
     );
   }
 
-  // Bagian Pilihan Minat Wisata (Layout Ringkas Menggunakan Wrap Chips)
+  // Bagian Pilihan Minat Wisata & Restoran (Tampilan inline seperti Tambah Destinasi)
   Widget _buildThemesSection() {
     final filteredThemes = widget.availableThemes.where((theme) {
-      if (_themeSearchQuery.isEmpty) return true;
-      return theme.title
-          .toLowerCase()
-          .contains(_themeSearchQuery.toLowerCase());
+      final matchesSearch = _themeSearchQuery.isEmpty ||
+          theme.title.toLowerCase().contains(_themeSearchQuery.toLowerCase()) ||
+          theme.desc.toLowerCase().contains(_themeSearchQuery.toLowerCase());
+
+      final matchesType = _selectedTypeFilter == 'Semua' ||
+          (_selectedTypeFilter == 'Wisata' && theme.type == 'wisata') ||
+          (_selectedTypeFilter == 'Restoran' && theme.type == 'restoran');
+
+      return matchesSearch && matchesType;
     }).toList();
 
     return _buildCard(
@@ -405,7 +397,7 @@ class _TripStep2FormState extends State<TripStep2Form> {
               Expanded(
                 child: _buildSectionTitle(
                   icon: Icons.interests_outlined,
-                  title: 'Minat Wisata di Batam',
+                  title: 'Minat Wisata & Restoran',
                   isRequired: true,
                 ),
               ),
@@ -429,326 +421,215 @@ class _TripStep2FormState extends State<TripStep2Form> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Pilih satu atau beberapa kategori wisata yang paling Anda minati.',
+            'Pilih minimal 1 kategori wisata atau restoran yang Anda minati.',
             style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
 
-          if (widget.availableThemes.length > 8) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+          // Kotak Pencarian (selalu tampil agar mudah cari jika data banyak)
+          TextField(
+            controller: _themeSearchController,
+            onChanged: (val) =>
+                setState(() => _themeSearchQuery = val.trim()),
+            style: const TextStyle(
+                fontSize: 12.5, color: AppColors.textPrimary),
+            decoration: InputDecoration(
+              hintText: 'Cari kategori wisata atau restoran...',
+              hintStyle:
+                  const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+              prefixIcon: const Icon(Icons.search,
+                  size: 19, color: AppColors.primary),
+              suffixIcon: _themeSearchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear, size: 17),
+                      onPressed: () {
+                        _themeSearchController.clear();
+                        setState(() => _themeSearchQuery = '');
+                      },
+                    )
+                  : null,
+              filled: true,
+              fillColor: const Color(0xFFF8FAFC),
+              contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14, vertical: 10),
+              border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
-              child: TextField(
-                controller: _themeSearchController,
-                onChanged: (val) =>
-                    setState(() => _themeSearchQuery = val.trim()),
-                style: const TextStyle(
-                    fontSize: 12.5, color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  hintText: 'Cari kategori minat wisata...',
-                  hintStyle:
-                      TextStyle(fontSize: 12, color: Colors.grey.shade400),
-                  prefixIcon: const Icon(Icons.search,
-                      size: 18, color: AppColors.primary),
-                  suffixIcon: _themeSearchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 16),
-                          onPressed: () {
-                            _themeSearchController.clear();
-                            setState(() => _themeSearchQuery = '');
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 8),
-                  border: InputBorder.none,
-                ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
-            ),
-          ],
-
-          // Wrap Chips Ringkas & Responsif
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: filteredThemes.map((theme) {
-              final isSelected = widget.selectedThemes.contains(theme.title);
-
-              return InkWell(
-                onTap: () => widget.onToggleTheme(theme.title),
-                borderRadius: BorderRadius.circular(24),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 13, vertical: 8.5),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primary.withValues(alpha: 0.12)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: isSelected
-                          ? AppColors.primary
-                          : const Color(0xFFE2E8F0),
-                      width: isSelected ? 1.5 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        theme.icon,
-                        size: 16,
-                        color: isSelected
-                            ? AppColors.primary
-                            : const Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        theme.title,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.w500,
-                          color: isSelected
-                              ? AppColors.primary
-                              : AppColors.textPrimary,
-                        ),
-                      ),
-                      if (isSelected) ...[
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.check_circle,
-                          size: 15,
-                          color: AppColors.primary,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAreasSection() {
-    final filteredAreas = widget.availableAreas.where((area) {
-      if (_kecamatanSearchQuery.isEmpty) return true;
-      return area.name
-          .toLowerCase()
-          .contains(_kecamatanSearchQuery.toLowerCase());
-    }).toList();
-
-    // Jika sedang tidak mencari dan belum di-expand, tampilkan 6 kecamatan pertama agar hemat tempat
-    final isSearching = _kecamatanSearchQuery.isNotEmpty;
-    final displayedAreas = (isSearching || _isExpandedKecamatan)
-        ? filteredAreas
-        : filteredAreas.take(6).toList();
-
-    return _buildCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: _buildSectionTitle(
-                  icon: Icons.map_outlined,
-                  title: 'Kecamatan Destinasi di Batam',
-                  isRequired: true,
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '${widget.selectedAreas.length} dipilih',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Pilih kecamatan di Batam yang ingin dikunjungi pada agenda perjalanan.',
-            style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 12),
-
-          // Kolom Pencarian Cepat Kecamatan
-          Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: TextField(
-              controller: _kecamatanSearchController,
-              onChanged: (val) =>
-                  setState(() => _kecamatanSearchQuery = val.trim()),
-              style: const TextStyle(
-                  fontSize: 12.5, color: AppColors.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'Cari kecamatan (mis: Nongsa, Lubuk Baja, Galang)...',
-                hintStyle:
-                    TextStyle(fontSize: 12, color: Colors.grey.shade400),
-                prefixIcon: const Icon(Icons.search,
-                    size: 18, color: AppColors.primary),
-                suffixIcon: _kecamatanSearchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 16),
-                        onPressed: () {
-                          _kecamatanSearchController.clear();
-                          setState(() => _kecamatanSearchQuery = '');
-                        },
-                      )
-                    : null,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 8),
-                border: InputBorder.none,
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.primary),
               ),
             ),
           ),
           const SizedBox(height: 10),
 
-          // Grid 2-Kolom Ringkas
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: displayedAreas.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 2.75,
-            ),
-            itemBuilder: (context, i) {
-              final area = displayedAreas[i];
-              final isSelected = widget.selectedAreas.contains(area.name);
-
-              return InkWell(
-                onTap: () => widget.onToggleArea(area.name),
-                borderRadius: BorderRadius.circular(12),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primary.withValues(alpha: 0.08)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isSelected
-                          ? AppColors.primary
-                          : const Color(0xFFE2E8F0),
-                      width: isSelected ? 1.5 : 1,
+          // Filter Tab: Semua / Wisata / Restoran (seperti Tambah Destinasi)
+          Row(
+            children: ['Semua', 'Wisata', 'Restoran'].map((tab) {
+              final isTabSelected = _selectedTypeFilter == tab;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilterChip(
+                  label: Text(
+                    tab,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight:
+                          isTabSelected ? FontWeight.bold : FontWeight.w500,
+                      color:
+                          isTabSelected ? Colors.white : AppColors.textPrimary,
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 28,
-                        height: 28,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primary.withValues(alpha: 0.14)
-                              : Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          area.icon,
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          area.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.w600,
-                            color: isSelected
-                                ? AppColors.primary
-                                : AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        isSelected
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        size: 16,
-                        color: isSelected
-                            ? AppColors.primary
-                            : Colors.grey.shade400,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-
-          // Tombol Expand / Collapse jika tidak sedang mencari dan data > 6
-          if (!isSearching && filteredAreas.length > 6) ...[
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton.icon(
-                onPressed: () {
-                  setState(() {
-                    _isExpandedKecamatan = !_isExpandedKecamatan;
-                  });
-                },
-                icon: Icon(
-                  _isExpandedKecamatan
-                      ? Icons.keyboard_arrow_up
-                      : Icons.keyboard_arrow_down,
-                  size: 18,
-                  color: AppColors.primary,
-                ),
-                label: Text(
-                  _isExpandedKecamatan
-                      ? 'Tampilkan Lebih Sedikit'
-                      : 'Lihat Semua Kecamatan (${widget.availableAreas.length})',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
-                ),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 6),
+                  selected: isTabSelected,
+                  onSelected: (_) {
+                    setState(() => _selectedTypeFilter = tab);
+                  },
+                  backgroundColor: const Color(0xFFF1F5F9),
+                  selectedColor: AppColors.primary,
+                  checkmarkColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                   ),
+                  showCheckmark: false,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                 ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 10),
+
+          // Daftar Kartu Kategori Inline (Scrollable jika data banyak)
+          if (filteredThemes.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.search_off_rounded,
+                    size: 32,
+                    color: Colors.grey.shade400,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Kategori tidak ditemukan',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: ListView.separated(
+                shrinkWrap: true,
+                primary: false,
+                itemCount: filteredThemes.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, idx) {
+                  final theme = filteredThemes[idx];
+                  final isSelected =
+                      widget.selectedThemes.contains(theme.title);
+                  final isRestoran = theme.type == 'restoran';
+
+                  return InkWell(
+                    onTap: () => widget.onToggleTheme(theme.title),
+                    borderRadius: BorderRadius.circular(14),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.primary.withValues(alpha: 0.06)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.primary
+                              : const Color(0xFFE2E8F0),
+                          width: isSelected ? 1.3 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  theme.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: isSelected
+                                        ? AppColors.primary
+                                        : AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${isRestoran ? 'Restoran' : 'Wisata'} • ${theme.desc}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              isSelected ? 'Dipilih' : '+ Pilih',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
-          ],
         ],
       ),
     );

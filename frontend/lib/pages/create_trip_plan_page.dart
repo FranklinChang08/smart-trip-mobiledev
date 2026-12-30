@@ -39,9 +39,6 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
     'Wisata Alam',
   };
 
-  List<TripAreaModel> _availableAreas = kBatamKecamatanList;
-  final Set<String> _selectedAreas = {'Batam Kota', 'Lubuk Baja', 'Sagulung'};
-
   TimeOfDay _startTime = const TimeOfDay(hour: 8, minute: 30);
   TimeOfDay _endTime = const TimeOfDay(hour: 21, minute: 0);
 
@@ -69,12 +66,10 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
 
   Future<void> _loadMasterDataFromApi() async {
     final categories = await TripPlanService.fetchCategories();
-    final kecamatanList = await TripPlanService.fetchKecamatan();
     final locations = await TripPlanService.fetchLocations();
     if (mounted) {
       setState(() {
         if (categories.isNotEmpty) _availableThemes = categories;
-        if (kecamatanList.isNotEmpty) _availableAreas = kecamatanList;
         if (locations.isNotEmpty) {
           _availableLocations = locations;
           _selectedLocationModel = locations.firstWhere(
@@ -208,12 +203,8 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
 
   bool _validateStep2() {
     if (_selectedThemes.isEmpty) {
-      _showWarningSnackBar('Pilih minimal 1 minat wisata yang diinginkan.');
-      return false;
-    }
-    if (_selectedAreas.isEmpty) {
       _showWarningSnackBar(
-        'Pilih minimal 1 kecamatan destinasi di Kota Batam.',
+        'Pilih minimal 1 minat destinasi (wisata atau restoran).',
       );
       return false;
     }
@@ -270,7 +261,7 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
       titikAkhirType: _selectedEndLocationModel?.modelType,
       budget: _budgetController.text.trim(),
       selectedThemes: _selectedThemes.toList(),
-      selectedAreas: _selectedAreas.toList(),
+      selectedAreas: const [],
       isHalal: _isHalalOnly,
       isSeafood: _isSeafoodSpecialist,
       isActive: true,
@@ -289,7 +280,6 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
           startLocation: _selectedLocation,
           budget: _budgetController.text.trim(),
           selectedThemes: _selectedThemes.toList(),
-          selectedAreas: _selectedAreas.toList(),
           onFinishAndGoHome: () async {
             _planSaved = true;
             final nav = Navigator.of(context);
@@ -348,7 +338,7 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
       titikAkhirType: _selectedEndLocationModel?.modelType,
       budget: _budgetController.text.trim(),
       selectedThemes: _selectedThemes.toList(),
-      selectedAreas: _selectedAreas.toList(),
+      selectedAreas: const [],
       isHalal: _isHalalOnly,
       isSeafood: _isSeafoodSpecialist,
       isActive: true,
@@ -469,7 +459,7 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
       titikAkhirType: _selectedEndLocationModel?.modelType,
       budget: _budgetController.text.trim(),
       selectedThemes: _selectedThemes.toList(),
-      selectedAreas: _selectedAreas.toList(),
+      selectedAreas: const [],
       isHalal: _isHalalOnly,
       isSeafood: _isSeafoodSpecialist,
       isActive: true,
@@ -594,13 +584,10 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
                 onSelectBudgetPreset: (preset) {
                   setState(() => _budgetController.text = preset);
                 },
-                onGoToPreferences: _goToStep2,
               )
             : TripStep2Form(
                 availableThemes: _availableThemes,
                 selectedThemes: _selectedThemes,
-                availableAreas: _availableAreas,
-                selectedAreas: _selectedAreas,
                 isHalalOnly: _isHalalOnly,
                 isSeafoodSpecialist: _isSeafoodSpecialist,
                 onToggleTheme: (theme) {
@@ -609,25 +596,12 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
                       if (_selectedThemes.length > 1) {
                         _selectedThemes.remove(theme);
                       } else {
-                        _showWarningSnackBar('Pilih minimal 1 minat wisata.');
-                      }
-                    } else {
-                      _selectedThemes.add(theme);
-                    }
-                  });
-                },
-                onToggleArea: (area) {
-                  setState(() {
-                    if (_selectedAreas.contains(area)) {
-                      if (_selectedAreas.length > 1) {
-                        _selectedAreas.remove(area);
-                      } else {
                         _showWarningSnackBar(
-                          'Pilih minimal 1 kecamatan destinasi.',
+                          'Pilih minimal 1 minat wisata atau restoran.',
                         );
                       }
                     } else {
-                      _selectedAreas.add(area);
+                      _selectedThemes.add(theme);
                     }
                   });
                 },

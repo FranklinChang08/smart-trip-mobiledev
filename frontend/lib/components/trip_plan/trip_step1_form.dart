@@ -26,7 +26,6 @@ class TripStep1Form extends StatelessWidget {
   final Function({required bool isEndLocation})? onOpenLocationDialog;
   final Function(TripLocationModel location)? onShowLocationDetail;
   final ValueChanged<String> onSelectBudgetPreset;
-  final VoidCallback onGoToPreferences;
 
   const TripStep1Form({
     super.key,
@@ -49,7 +48,6 @@ class TripStep1Form extends StatelessWidget {
     this.onOpenLocationDialog,
     this.onShowLocationDetail,
     required this.onSelectBudgetPreset,
-    required this.onGoToPreferences,
   });
 
   int get _tripDays {
@@ -95,10 +93,6 @@ class TripStep1Form extends StatelessWidget {
 
         // 5. ALOKASI ANGGARAN
         _buildBudgetSection(context),
-        const SizedBox(height: 16),
-
-        // 6. KARTU AJAKAN LANGKAH 2 (PREFERENSI WISATA)
-        _buildPreferencesNextStepBanner(),
         const SizedBox(height: 24),
       ],
     );
@@ -875,86 +869,6 @@ class TripStep1Form extends StatelessWidget {
                   const SizedBox(width: 6),
                 ],
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Banner Melanjutkan ke Langkah 2
-  Widget _buildPreferencesNextStepBanner() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFBBF7D0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF16A34A).withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.tune,
-                  color: Color(0xFF16A34A),
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'Langkah Berikutnya: Preferensi Wisata',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF15803D),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Setelah rencana dasar diisi, lanjutkan ke Langkah 2 untuk memilih minat wisata (pantai, seafood, mall) dan area Batam guna menyusun rekomendasi perjalanan terbaik.',
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.5,
-              color: Color(0xFF166534),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              onPressed: onGoToPreferences,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF15803D),
-                side: const BorderSide(color: Color(0xFF16A34A)),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Atur Preferensi Sekarang',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                  SizedBox(width: 6),
-                  Icon(Icons.arrow_forward, size: 14),
-                ],
-              ),
             ),
           ),
         ],

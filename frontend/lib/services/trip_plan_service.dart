@@ -76,8 +76,8 @@ class TripPlanService {
     return candidates;
   }
 
-  /// Pemetaan icon kategori
-  static IconData getIconForCategory(String name) {
+  /// Pemetaan icon kategori wisata & restoran
+  static IconData getIconForCategory(String name, {String type = 'wisata'}) {
     switch (name.toLowerCase().trim()) {
       case 'wisata alam':
         return Icons.forest_outlined;
@@ -95,13 +95,31 @@ class TripPlanService {
         return Icons.attractions_outlined;
       case 'wisata belanja':
         return Icons.shopping_bag_outlined;
+      case 'masakan indonesia':
+        return Icons.rice_bowl_outlined;
+      case 'masakan melayu':
+        return Icons.soup_kitchen_outlined;
+      case 'seafood':
+        return Icons.set_meal_outlined;
+      case 'masakan chinese':
+        return Icons.ramen_dining_outlined;
+      case 'masakan western':
+        return Icons.dinner_dining_outlined;
+      case 'fast food':
+        return Icons.fastfood_outlined;
+      case 'kafe dan kedai kopi':
+        return Icons.local_cafe_outlined;
+      case 'dessert dan roti':
+        return Icons.bakery_dining_outlined;
       default:
-        return Icons.explore_outlined;
+        return type == 'restoran'
+            ? Icons.restaurant_outlined
+            : Icons.explore_outlined;
     }
   }
 
-  /// Deskripsi kategori wisata
-  static String getDescForCategory(String name) {
+  /// Deskripsi kategori wisata & restoran
+  static String getDescForCategory(String name, {String type = 'wisata'}) {
     switch (name.toLowerCase().trim()) {
       case 'wisata alam':
         return 'Hutan mangrove, bukit pandang & konservasi alam';
@@ -119,17 +137,35 @@ class TripPlanService {
         return 'Taman bermain keluarga & wahana santai';
       case 'wisata belanja':
         return 'Kawasan belanja Nagoya & barang duty free';
+      case 'masakan indonesia':
+        return 'Kuliner nusantara & hidangan khas Indonesia';
+      case 'masakan melayu':
+        return 'Kuliner khas Melayu & cita rasa lokal Batam';
+      case 'seafood':
+        return 'Restoran hidangan laut segar khas pesisir Batam';
+      case 'masakan chinese':
+        return 'Hidangan Chinese food & restoran keluarga';
+      case 'masakan western':
+        return 'Steak, pasta, burger & hidangan gaya barat';
+      case 'fast food':
+        return 'Sajian cepat saji yang praktis & ramah keluarga';
+      case 'kafe dan kedai kopi':
+        return 'Tempat ngopi santai, teh tarik & tempat nongkrong';
+      case 'dessert dan roti':
+        return 'Roti, kue oleh-oleh, kek lapis & hidangan penutup';
       default:
-        return 'Destinasi wisata unggulan di Pulau Batam';
+        return type == 'restoran'
+            ? 'Kategori kuliner & restoran pilihan di Kota Batam'
+            : 'Destinasi wisata unggulan di Pulau Batam';
     }
   }
 
-  /// Daftar kategori wisata
+  /// Daftar kategori wisata & restoran dari API
   static Future<List<TripThemeModel>> fetchCategories() async {
     try {
       final response = await http
           .get(
-            Uri.parse('$_baseUrl/kategori?jenis=wisata'),
+            Uri.parse('$_baseUrl/kategori'),
             headers: {'Accept': 'application/json'},
           )
           .timeout(const Duration(seconds: 8));
@@ -138,15 +174,26 @@ class TripPlanService {
         final json = jsonDecode(response.body);
         if (json['success'] == true && json['data'] is List) {
           final list = json['data'] as List;
-          if (list.isNotEmpty) {
-            return list.map((item) {
-              final name = item['nama_kategori'].toString();
-              return TripThemeModel(
+          final parsed = <TripThemeModel>[];
+          for (final item in list) {
+            final jenis = (item['jenis_kategori'] ?? 'wisata')
+                .toString()
+                .toLowerCase()
+                .trim();
+            if (jenis != 'wisata' && jenis != 'restoran') continue;
+            final name = item['nama_kategori']?.toString().trim() ?? '';
+            if (name.isEmpty) continue;
+            parsed.add(
+              TripThemeModel(
                 title: name,
-                desc: getDescForCategory(name),
-                icon: getIconForCategory(name),
-              );
-            }).toList();
+                desc: getDescForCategory(name, type: jenis),
+                icon: getIconForCategory(name, type: jenis),
+                type: jenis,
+              ),
+            );
+          }
+          if (parsed.isNotEmpty) {
+            return parsed;
           }
         }
       }
@@ -354,7 +401,8 @@ class TripPlanService {
             ? 'Halal'
             : (plan.isSeafood ? 'Seafood' : 'Semua'),
         'kategori_minat': plan.selectedThemes,
-        'kecamatan_pilihan': plan.selectedAreas,
+        if (plan.selectedAreas.isNotEmpty)
+          'kecamatan_pilihan': plan.selectedAreas,
         'is_halal': plan.isHalal,
         'is_seafood': plan.isSeafood,
         'is_draft': isDraftMode,

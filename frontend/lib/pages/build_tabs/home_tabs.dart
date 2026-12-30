@@ -384,7 +384,8 @@ class _HomeTabsState extends State<HomeTabs> {
                 ),
                 const SizedBox(width: 12),
                 TextButton(
-                  onPressed: () {},
+                  onPressed: () =>
+                      widget.onNavigateToExplore(filter: 'Restoran'),
                   child: const Row(
                     children: [
                       ManropeFont('Jelajah Rasa'),

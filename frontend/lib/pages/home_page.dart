@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:frontend/components/font/bebas_neue_font.dart';
@@ -43,7 +42,6 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  bool isBellHovered = false;
   Key _itineraryKey = UniqueKey();
   bool _isGuest = false;
 
@@ -337,44 +335,6 @@ class _HomePageState extends State<HomePage> {
                         ],
                       ),
                     ],
-                  ),
-
-                  MouseRegion(
-                    onEnter: (_) {
-                      setState(() {
-                        isBellHovered = true;
-                      });
-                    },
-                    onExit: (_) {
-                      setState(() {
-                        isBellHovered = false;
-                      });
-                    },
-                    child: Stack(
-                      children: [
-                        IconButton(
-                          onPressed: () {},
-                          icon: Icon(
-                            isBellHovered
-                                ? CupertinoIcons.bell_fill
-                                : CupertinoIcons.bell,
-                          ),
-                        ),
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFC05400),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ],
               ),

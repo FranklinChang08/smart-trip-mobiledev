@@ -35,7 +35,6 @@ class _ProfileTabsState extends State<ProfileTabs> {
   Uint8List? _localPhotoBytes;
   bool _isUploadingPhoto = false;
   String _passwordUpdated = '2 bulan lalu';
-  final String _preferenceUpdated = '2 bulan lalu';
 
   Future<void> _pickImageFromGallery() async {
     if (_isGuestMode) {
@@ -237,82 +236,6 @@ class _ProfileTabsState extends State<ProfileTabs> {
       context,
       MaterialPageRoute(builder: (_) => const LoginPage()),
       (route) => false,
-    );
-  }
-
-  void _showPreferenceModal() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            const ManropeFont(
-              'Preferensi Perjalanan',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const ManropeFont(
-              'Kelola notifikasi promo, rekomendasi rute cerdas, dan tema tampilan aplikasi.',
-              style: TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 20),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeColor: AppColors.primary,
-              title: const ManropeFont(
-                'Notifikasi Rekomendasi Rute',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              ),
-              subtitle: const ManropeFont(
-                'Dapatkan rekomendasi destinasi saat berada di Batam.',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              value: true,
-              onChanged: (val) {},
-            ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeColor: AppColors.primary,
-              title: const ManropeFont(
-                'Pemberitahuan Waktu & Cuaca',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              ),
-              subtitle: const ManropeFont(
-                'Info operasional wisata dan prakiraan cuaca harian.',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              value: true,
-              onChanged: (val) {},
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -579,7 +502,7 @@ class _ProfileTabsState extends State<ProfileTabs> {
                       subtitle: _passwordUpdated.startsWith('Terakhir')
                           ? _passwordUpdated
                           : 'Terakhir diperbarui $_passwordUpdated',
-                      showDivider: true,
+                      showDivider: false,
                       onTap: () async {
                         final res = await Navigator.push<bool>(
                           context,
@@ -593,17 +516,6 @@ class _ProfileTabsState extends State<ProfileTabs> {
                           });
                         }
                       },
-                    ),
-
-                    // 3. Preferensi Settings
-                    ProfileMenuItem(
-                      icon: Icons.notifications_none_rounded,
-                      title: 'Preferensi Settings',
-                      subtitle: _preferenceUpdated.startsWith('Terakhir')
-                          ? _preferenceUpdated
-                          : 'Terakhir diperbarui $_preferenceUpdated',
-                      showDivider: false,
-                      onTap: _showPreferenceModal,
                     ),
                   ],
                 ),

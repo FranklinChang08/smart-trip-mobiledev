@@ -22,7 +22,7 @@ class TripSummaryBottomSheet extends StatelessWidget {
     required this.startLocation,
     required this.budget,
     required this.selectedThemes,
-    required this.selectedAreas,
+    this.selectedAreas = const [],
     required this.onFinishAndGoHome,
   });
 
@@ -154,12 +154,14 @@ class TripSummaryBottomSheet extends StatelessWidget {
                       label: 'Minat Wisata',
                       value: selectedThemes.join(', '),
                     ),
-                    const Divider(height: 16),
-                    _buildSummaryRow(
-                      icon: Icons.map_outlined,
-                      label: 'Area Batam',
-                      value: selectedAreas.join(', '),
-                    ),
+                    if (selectedAreas.isNotEmpty) ...[
+                      const Divider(height: 16),
+                      _buildSummaryRow(
+                        icon: Icons.map_outlined,
+                        label: 'Area Batam',
+                        value: selectedAreas.join(', '),
+                      ),
+                    ],
 
                   ],
                 ),

@@ -4,16 +4,18 @@ import 'package:flutter/material.dart';
 // 1. MODEL DATA PENDUKUNG FORM & PREFERENSI TRIP
 // ============================================================================
 
-/// Model kategori minat tema wisata (Alam, Pantai, Budaya, Kuliner, dll.)
+/// Model kategori minat tema wisata & restoran (Alam, Pantai, Seafood, Kafe, dll.)
 class TripThemeModel {
   final String title;
   final String desc;
   final IconData icon;
+  final String type; // 'wisata' atau 'restoran'
 
   const TripThemeModel({
     required this.title,
     required this.desc,
     required this.icon,
+    this.type = 'wisata',
   });
 }
 
@@ -957,7 +959,7 @@ class SavedTripPlan {
           (hariList.isNotEmpty ? hariList.last.lokasiAkhirType : null),
       budget: _formatBudgetString(rawBudget.toString()),
       selectedThemes: _extractThemes(json, preferensi),
-      selectedAreas: _extractAreas(json, preferensi),
+      selectedAreas: _extractAreas(json, preferensi, hariList),
       isHalal: _extractIsHalal(json, preferensi),
       isSeafood: _extractIsSeafood(json, preferensi),
       notes: json['catatan']?.toString() ?? json['notes']?.toString() ?? '',
@@ -1021,12 +1023,28 @@ class SavedTripPlan {
 
   static List<String> _extractAreas(
     Map<String, dynamic> json,
-    Map<String, dynamic>? preferensi,
-  ) {
-    // 1. Ekstrak dari relasi tabel pivot preferensi_kecamatan
+    Map<String, dynamic>? preferensi, [
+    List<HariPerjalananModel> hariList = const [],
+  ]) {
+    // 1. Otomatis ambil kecamatan unik dari destinasi yang dipilih di itinerary
+    final areasFromItems = <String>[];
+    for (final hari in hariList) {
+      for (final item in hari.itemPerjalanan) {
+        final kec = item.kecamatanName;
+        if (kec.isNotEmpty && !areasFromItems.contains(kec)) {
+          areasFromItems.add(kec);
+        }
+      }
+    }
+    if (areasFromItems.isNotEmpty) {
+      return areasFromItems;
+    }
+
+    // 2. Fallback dari relasi tabel pivot preferensi_kecamatan
     final areasFromPivot = (preferensi?['kecamatans'] as List?)
         ?.map((k) => k['nama_kecamatan']?.toString())
         .whereType<String>()
+        .where((s) => s.isNotEmpty)
         .toList();
 
     if (areasFromPivot != null && areasFromPivot.isNotEmpty) {
@@ -1036,9 +1054,12 @@ class SavedTripPlan {
     final areasList =
         json['selectedAreas'] as List? ??
         preferensi?['kecamatan_pilihan'] as List? ??
-        ['Batam Kota', 'Nongsa'];
+        const [];
 
-    return areasList.map((e) => e.toString()).toList();
+    return areasList
+        .map((e) => e.toString().trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
   }
 
   static bool _extractIsHalal(
@@ -1343,41 +1364,97 @@ const List<TripThemeModel> kTripThemes = [
     title: 'Wisata Alam',
     desc: 'Hutan mangrove, bukit pandang & konservasi alam',
     icon: Icons.forest_outlined,
+    type: 'wisata',
   ),
   TripThemeModel(
     title: 'Wisata Pantai',
     desc: 'Pasir putih, pulau kecil & sunset pesisir laut',
     icon: Icons.beach_access_outlined,
+    type: 'wisata',
   ),
   TripThemeModel(
     title: 'Wisata Sejarah',
     desc: 'Camp Vietnam, tugu sejarah & museum Kota Batam',
     icon: Icons.history_edu_outlined,
+    type: 'wisata',
   ),
   TripThemeModel(
     title: 'Wisata Budaya',
     desc: 'Perkampungan Melayu & seni pertunjukan lokal',
     icon: Icons.theater_comedy_outlined,
+    type: 'wisata',
   ),
   TripThemeModel(
     title: 'Wisata Religi',
     desc: 'Masjid Sultan Mahmud Riayat Syah & Vihara',
     icon: Icons.mosque_outlined,
+    type: 'wisata',
   ),
   TripThemeModel(
     title: 'Wisata Edukasi',
     desc: 'Wisata belajar flora-fauna & kebun edukasi',
     icon: Icons.school_outlined,
+    type: 'wisata',
   ),
   TripThemeModel(
     title: 'Wisata Rekreasi',
     desc: 'Taman bermain keluarga & wahana santai',
     icon: Icons.attractions_outlined,
+    type: 'wisata',
   ),
   TripThemeModel(
     title: 'Wisata Belanja',
     desc: 'Kawasan belanja Nagoya & barang duty free',
     icon: Icons.shopping_bag_outlined,
+    type: 'wisata',
+  ),
+  TripThemeModel(
+    title: 'Masakan Indonesia',
+    desc: 'Kuliner nusantara & hidangan khas Indonesia',
+    icon: Icons.rice_bowl_outlined,
+    type: 'restoran',
+  ),
+  TripThemeModel(
+    title: 'Masakan Melayu',
+    desc: 'Kuliner khas Melayu & cita rasa lokal Batam',
+    icon: Icons.soup_kitchen_outlined,
+    type: 'restoran',
+  ),
+  TripThemeModel(
+    title: 'Seafood',
+    desc: 'Restoran hidangan laut segar khas pesisir Batam',
+    icon: Icons.set_meal_outlined,
+    type: 'restoran',
+  ),
+  TripThemeModel(
+    title: 'Masakan Chinese',
+    desc: 'Hidangan Chinese food & restoran keluarga',
+    icon: Icons.ramen_dining_outlined,
+    type: 'restoran',
+  ),
+  TripThemeModel(
+    title: 'Masakan Western',
+    desc: 'Steak, pasta, burger & hidangan gaya barat',
+    icon: Icons.dinner_dining_outlined,
+    type: 'restoran',
+  ),
+  TripThemeModel(
+    title: 'Fast Food',
+    desc: 'Sajian cepat saji yang praktis & ramah keluarga',
+    icon: Icons.fastfood_outlined,
+    type: 'restoran',
+  ),
+  TripThemeModel(
+    title: 'Kafe dan Kedai Kopi',
+    desc: 'Tempat ngopi santai, teh tarik & tempat nongkrong',
+    icon: Icons.local_cafe_outlined,
+    type: 'restoran',
+  ),
+  TripThemeModel(
+    title: 'Dessert dan Roti',
+    desc: 'Roti, kue oleh-oleh, kek lapis & hidangan penutup',
+    icon: Icons.bakery_dining_outlined,
+    type: 'restoran',
   ),
 ];
 

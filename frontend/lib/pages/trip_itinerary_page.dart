@@ -2113,7 +2113,45 @@ void _openFullDayRouteMap(int dayIndex) {
                                 const SizedBox(height: 8),
                             itemBuilder: (context, idx) {
                               final dest = filteredDestinations[idx];
-                              final isWisata = dest['type'] == 'wisata';
+                              final isRestaurant = dest['type'] == 'restoran';
+
+                              final rawPaths = <String>[];
+                              final pickerFotos = dest['foto_destinasis'];
+                              if (pickerFotos is List) {
+                                for (final f in pickerFotos) {
+                                  if (f is Map) {
+                                    final u = (f['link_photo'] ??
+                                            f['url_foto_destinasi'] ??
+                                            f['url_foto_restoran'] ??
+                                            f['foto'])
+                                        ?.toString()
+                                        .trim();
+                                    if (u != null &&
+                                        u.isNotEmpty &&
+                                        !rawPaths.contains(u)) {
+                                      rawPaths.add(u);
+                                    }
+                                  }
+                                }
+                              }
+                              final singlePhoto =
+                                  dest['photo']?.toString().trim();
+                              if (singlePhoto != null &&
+                                  singlePhoto.isNotEmpty &&
+                                  !rawPaths.contains(singlePhoto)) {
+                                rawPaths.add(singlePhoto);
+                              }
+
+                              final photoCandidates = rawPaths
+                                  .map(
+                                    (p) =>
+                                        TripPlanService.resolveAdminPhotoCandidates(
+                                      p,
+                                      isRestaurant: isRestaurant,
+                                    ),
+                                  )
+                                  .expand((list) => list)
+                                  .toList();
 
                               return InkWell(
                                 onTap: () => _confirmAddDestination(
@@ -2134,28 +2172,31 @@ void _openFullDayRouteMap(int dayIndex) {
                                   ),
                                   child: Row(
                                     children: [
-                                      Container(
-                                        width: 44,
-                                        height: 44,
-                                        decoration: BoxDecoration(
-                                          color: isWisata
-                                              ? Colors.blue.withValues(
-                                                  alpha: 0.1,
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: SizedBox(
+                                          width: 52,
+                                          height: 52,
+                                          child: photoCandidates.isEmpty
+                                              ? _buildAdminEmptyPhotoBox(
+                                                  iconSize: 22,
+                                                  borderRadius: 12,
                                                 )
-                                              : Colors.orange.withValues(
-                                                  alpha: 0.1,
+                                              : _FallbackNetworkImage(
+                                                  candidates: photoCandidates,
+                                                  fit: BoxFit.cover,
+                                                  loadingBuilder: () =>
+                                                      _buildAdminEmptyPhotoBox(
+                                                    iconSize: 20,
+                                                    borderRadius: 12,
+                                                    isLoading: true,
+                                                  ),
+                                                  errorBuilder: () =>
+                                                      _buildAdminEmptyPhotoBox(
+                                                    iconSize: 22,
+                                                    borderRadius: 12,
+                                                  ),
                                                 ),
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                        ),
-                                        child: Center(
-                                          child: Text(
-                                            isWisata ? '🏖️' : '🦞',
-                                            style: const TextStyle(
-                                              fontSize: 20,
-                                            ),
-                                          ),
                                         ),
                                       ),
                                       const SizedBox(width: 12),
@@ -2236,7 +2277,7 @@ void _openFullDayRouteMap(int dayIndex) {
     );
   }
 
-  /// Eksekusi penambahan destinasi yang dipilih ke backend & update tampilan
+  /// Eksekusi penambahan destinasi yang dipilih
   void _confirmAddDestination({
     required BuildContext modalContext,
     required int dayIndex,
@@ -4215,6 +4256,46 @@ void _openFullDayRouteMap(int dayIndex) {
   }
 }
 
+/// Kotak placeholder foto kosong bergaya tabel Web Admin
+Widget _buildAdminEmptyPhotoBox({
+  double iconSize = 24,
+  double borderRadius = 12,
+  bool isLoading = false,
+}) {
+  return Container(
+    width: double.infinity,
+    height: double.infinity,
+    decoration: BoxDecoration(
+      color: const Color(0xFFF8FAFC),
+      borderRadius: BorderRadius.circular(borderRadius),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.03),
+          blurRadius: 6,
+          offset: const Offset(0, 2),
+        ),
+      ],
+    ),
+    child: Center(
+      child: isLoading
+          ? SizedBox(
+              width: iconSize * 0.75,
+              height: iconSize * 0.75,
+              child: const CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation(AppColors.primary),
+              ),
+            )
+          : Icon(
+              Icons.image_outlined,
+              size: iconSize,
+              color: const Color(0xFFCBD5E1),
+            ),
+    ),
+  );
+}
+
 class _FallbackNetworkImage extends StatefulWidget {
   final List<String> candidates;
   final BoxFit fit;
@@ -4332,29 +4413,12 @@ class _DestinationPhotoCarouselState extends State<_DestinationPhotoCarousel> {
     final photos = widget.photoCandidates;
 
     if (photos.isEmpty) {
-      return Container(
+      return SizedBox(
         width: widget.width,
         height: widget.height,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(widget.fallbackEmoji, style: const TextStyle(fontSize: 28)),
-            const SizedBox(height: 4),
-            Text(
-              'Belum ada foto',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 9.5,
-                color: Colors.grey.shade500,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+        child: _buildAdminEmptyPhotoBox(
+          iconSize: 28,
+          borderRadius: 14,
         ),
       );
     }
@@ -4396,23 +4460,9 @@ class _DestinationPhotoCarouselState extends State<_DestinationPhotoCarousel> {
                         ),
                       ),
                     ),
-                    errorBuilder: () => Container(
-                      color: const Color(0xFFF1F5F9),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            widget.fallbackEmoji,
-                            style: const TextStyle(fontSize: 24),
-                          ),
-                          const SizedBox(height: 2),
-                          Icon(
-                            Icons.broken_image_outlined,
-                            size: 16,
-                            color: Colors.grey.shade400,
-                          ),
-                        ],
-                      ),
+                    errorBuilder: () => _buildAdminEmptyPhotoBox(
+                      iconSize: 24,
+                      borderRadius: 14,
                     ),
                   ),
                 );

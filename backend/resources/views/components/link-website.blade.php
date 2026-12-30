@@ -34,6 +34,11 @@
         }
     }
 
+    $maxLinks = 5;
+    if (count($rows) > $maxLinks) {
+        $rows = array_slice($rows, 0, $maxLinks);
+    }
+
     if (empty($rows)) {
         $rows[] = ['url_from' => '', 'link_url' => ''];
     }
@@ -42,23 +47,31 @@
 <div class="bg-white p-6 rounded-xl border border-border shadow-sm space-y-4" data-link-website-wrapper>
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-3">
         <div>
-            <h2 class="text-base font-bold text-textPrimary flex items-center">
-                <span class="w-2 h-5 {{ $barClass }} rounded-full mr-2"></span>
-                {{ $title }}
+            <h2 class="text-base font-bold text-textPrimary flex items-center gap-2">
+                <span class="w-2 h-5 {{ $barClass }} rounded-full"></span>
+                <span>{{ $title }}</span>
+                <span id="link-website-counter"
+                    class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-100 text-textSecondary border border-border">
+                    {{ count($rows) }}/{{ $maxLinks }}
+                </span>
             </h2>
             <p class="text-xs text-textSecondary mt-0.5">
-                Tambahkan tautan website resmi, media sosial, atau portal informasi terkait jika tersedia.
+                Tambahkan tautan website resmi, media sosial, atau portal informasi terkait jika tersedia (maksimal {{ $maxLinks }} link).
             </p>
         </div>
 
         <button type="button" id="btn-add-link-website"
-            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 {{ $btnClass }} text-white text-xs font-semibold rounded-lg transition shadow-sm shrink-0 cursor-pointer">
+            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 {{ $btnClass }} text-white text-xs font-semibold rounded-lg transition shadow-sm shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
             </svg>
-            Tambah Link
+            <span id="btn-add-link-website-label">Tambah Link</span>
         </button>
     </div>
+
+    @error('link_websites')
+        <p class="text-xs text-red-600 font-medium" role="alert">{{ $message }}</p>
+    @enderror
 
     <div id="link-website-rows" class="space-y-3" data-next-index="{{ count($rows) }}">
         @foreach ($rows as $idx => $row)
@@ -163,14 +176,36 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        const MAX_LINKS = {{ $maxLinks }};
         const rowsContainer = document.getElementById('link-website-rows');
         const addBtn = document.getElementById('btn-add-link-website');
+        const addBtnLabel = document.getElementById('btn-add-link-website-label');
+        const counterEl = document.getElementById('link-website-counter');
         const tpl = document.getElementById('link-website-row-template');
         if (!rowsContainer || !addBtn || !tpl) return;
 
         let nextIndex = parseInt(rowsContainer.dataset.nextIndex || '1', 10);
 
+        function updateLinkLimitState() {
+            const count = rowsContainer.querySelectorAll('.link-website-row').length;
+            const isFull = count >= MAX_LINKS;
+
+            addBtn.disabled = isFull;
+            if (addBtnLabel) {
+                addBtnLabel.textContent = isFull ? `Maksimal ${MAX_LINKS} Link` : 'Tambah Link';
+            }
+            if (counterEl) {
+                counterEl.textContent = `${count}/${MAX_LINKS}`;
+            }
+        }
+
         function appendRow() {
+            const currentCount = rowsContainer.querySelectorAll('.link-website-row').length;
+            if (currentCount >= MAX_LINKS) {
+                updateLinkLimitState();
+                return;
+            }
+
             const html = tpl.innerHTML.replace(/__INDEX__/g, String(nextIndex++));
             const temp = document.createElement('div');
             temp.innerHTML = html.trim();
@@ -178,6 +213,7 @@
             if (row) {
                 rowsContainer.appendChild(row);
             }
+            updateLinkLimitState();
         }
 
         addBtn.addEventListener('click', appendRow);
@@ -194,10 +230,14 @@
                 row.querySelectorAll('input').forEach(inp => {
                     inp.value = '';
                 });
+                updateLinkLimitState();
                 return;
             }
 
             row.remove();
+            updateLinkLimitState();
         });
+
+        updateLinkLimitState();
     });
 </script>

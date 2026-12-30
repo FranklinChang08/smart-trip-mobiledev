@@ -112,7 +112,7 @@ class AuthController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Email tidak terdaftar .',
-            ], 404);
+            ], 404);  
         }
 
         // Generate 6-digit OTP
@@ -132,7 +132,7 @@ class AuthController extends Controller
 
         Log::info("Forgot password OTP generated for [{$request->email}]: {$otp}");
 
-        // Kirim email OTP menggunakan template blade
+        // Kirim email OTP
         try {
             Mail::send('emails.otp', ['otp' => $otp, 'user' => $user], function ($message) use ($user) {
                 $message->to($user->email, $user->nama_pengguna ?? 'Wisatawan')

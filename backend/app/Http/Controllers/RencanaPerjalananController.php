@@ -235,8 +235,7 @@ class RencanaPerjalananController extends Controller
             $titikAkhirType = $titikAwalType;
         }
 
-        $selectedAreas = $validated['kecamatan_pilihan']
-            ?? ['Batam Kota', 'Lubuk Baja'];
+        $selectedAreas = $validated['kecamatan_pilihan'] ?? [];
 
         $selectedThemes = $validated['kategori_minat'] ?? [];
 
@@ -519,6 +518,20 @@ class RencanaPerjalananController extends Controller
             'kecamatan_ids' => $kecamatanIds,
         ]);
 
+        $wisataThemes = [];
+        $restoranThemes = [];
+        if (!empty($selectedThemes)) {
+            $kategoriRows = Kategori::whereIn('nama_kategori', $selectedThemes)->get();
+            foreach ($kategoriRows as $kat) {
+                $jenis = strtolower((string) $kat->jenis_kategori);
+                if ($jenis === 'restoran') {
+                    $restoranThemes[] = $kat->nama_kategori;
+                } else {
+                    $wisataThemes[] = $kat->nama_kategori;
+                }
+            }
+        }
+
         // 2. Ambil kandidat wisata
         $wisataQuery = Wisata::with(['kategoris', 'kecamatan', 'jamOperasis']);
 
@@ -526,15 +539,15 @@ class RencanaPerjalananController extends Controller
             $wisataQuery->whereIn('id_kecamatan', $kecamatanIds);
         }
 
-        if (!empty($selectedThemes)) {
-            $wisataQuery->whereHas('kategoris', function ($query) use ($selectedThemes) {
-                $query->whereIn('nama_kategori', $selectedThemes);
+        if (!empty($wisataThemes)) {
+            $wisataQuery->whereHas('kategoris', function ($query) use ($wisataThemes) {
+                $query->whereIn('nama_kategori', $wisataThemes);
             });
         }
 
         $availableWisata = $wisataQuery->get();
 
-        // Fallback: Jika di kecamatan yang dipilih belum ada data wisata, ambil data wisata lain di Batam
+        // Fallback: Jika di kecamatan/kategori yang dipilih belum ada data wisata, ambil data wisata lain di Batam
         if ($availableWisata->isEmpty()) {
             $availableWisata = Wisata::with(['kategoris', 'kecamatan', 'jamOperasis'])->take(15)->get();
         }
@@ -546,6 +559,12 @@ class RencanaPerjalananController extends Controller
             $restoranQuery->whereIn('id_kecamatan', $kecamatanIds);
         }
 
+        if (!empty($restoranThemes)) {
+            $restoranQuery->whereHas('kategoris', function ($query) use ($restoranThemes) {
+                $query->whereIn('nama_kategori', $restoranThemes);
+            });
+        }
+
         if ($isHalal && !$isSeafood) {
             $restoranQuery->where('type_food', 'Halal');
         } elseif ($isSeafood && !$isHalal) {
@@ -555,9 +574,18 @@ class RencanaPerjalananController extends Controller
         $availableRestoran = $restoranQuery->get();
 
 
-        // Fallback: Jika di kecamatan tersebut belum ada restoran yang cocok, ambil restoran yang ada
+        // Fallback: Jika di kecamatan/kategori tersebut belum ada restoran yang cocok, ambil restoran yang ada
         if ($availableRestoran->isEmpty()) {
-            $availableRestoran = Restoran::with(['kecamatan', 'jamOperasis'])->take(10)->get();
+            $fallbackRestoQuery = Restoran::with(['kecamatan', 'jamOperasis']);
+            if ($isHalal && !$isSeafood) {
+                $fallbackRestoQuery->where('type_food', 'Halal');
+            } elseif ($isSeafood && !$isHalal) {
+                $fallbackRestoQuery->where('type_food', 'Seafood');
+            }
+            $availableRestoran = $fallbackRestoQuery->take(10)->get();
+            if ($availableRestoran->isEmpty()) {
+                $availableRestoran = Restoran::with(['kecamatan', 'jamOperasis'])->take(10)->get();
+            }
         }
 
         Log::info('Kandidat destinasi ditemukan', [
@@ -872,11 +900,48 @@ class RencanaPerjalananController extends Controller
             $hari->update(['estimasi_biaya' => $totalBiayaHari]);
         }
 
+        // Sinkronkan kecamatan pada preferensi otomatis dari destinasi di itinerary
+        $this->syncPreferensiKecamatanFromPlan($plan);
+
         Log::info('Generate itinerary berhasil', [
             'id_rencana' => $plan->id_rencana,
         ]);
 
         return true;
+    }
+
+    private function syncPreferensiKecamatanFromPlan(?RencanaPerjalanan $plan): void
+    {
+        if (!$plan) {
+            return;
+        }
+
+        $plan->loadMissing([
+            'preferensi',
+            'hariPerjalanan.itemPerjalanan.destinasi' => function (MorphTo $morphTo) {
+                $morphTo->morphWith([
+                    Wisata::class => ['kecamatan'],
+                    Restoran::class => ['kecamatan'],
+                ]);
+            },
+        ]);
+
+        $preferensi = $plan->preferensi;
+        if (!$preferensi) {
+            return;
+        }
+
+        $kecamatanIds = [];
+        foreach ($plan->hariPerjalanan as $hari) {
+            foreach ($hari->itemPerjalanan as $item) {
+                $dest = $item->destinasi;
+                if ($dest && !empty($dest->id_kecamatan)) {
+                    $kecamatanIds[] = $dest->id_kecamatan;
+                }
+            }
+        }
+
+        $preferensi->kecamatans()->sync(array_values(array_unique($kecamatanIds)));
     }
 
     // Aktifkan rencana perjalanan
@@ -1044,7 +1109,7 @@ class RencanaPerjalananController extends Controller
 
             $selectedAreas = $preferensi && $preferensi->kecamatans->isNotEmpty()
                 ? $preferensi->kecamatans->pluck('nama_kecamatan')->all()
-                : ['Batam Kota', 'Lubuk Baja'];
+                : [];
 
             $selectedThemes = $preferensi && $preferensi->kategoris->isNotEmpty()
                 ? $preferensi->kategoris->pluck('nama_kategori')->all()
@@ -1242,6 +1307,8 @@ class RencanaPerjalananController extends Controller
 
         $hari->increment('estimasi_biaya', $cost);
 
+        $this->syncPreferensiKecamatanFromPlan($hari->rencanaPerjalanan);
+
         return response()->json([
             'success' => true,
             'message' => 'Destinasi berhasil ditambahkan ke hari ke-' . $hari->urutan_hari,
@@ -1283,6 +1350,7 @@ class RencanaPerjalananController extends Controller
         if ($hari) {
             $newCost = max(0, ($hari->estimasi_biaya ?? 0) - $cost);
             $hari->update(['estimasi_biaya' => $newCost]);
+            $this->syncPreferensiKecamatanFromPlan($hari->rencanaPerjalanan);
         }
 
         return response()->json([
