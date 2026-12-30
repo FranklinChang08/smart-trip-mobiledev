@@ -608,75 +608,28 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          // Logo bulat SmartTrip
           Container(
-            width: 76,
-            height: 76,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE2F4EE),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  const Icon(
-                    Icons.location_on_rounded,
-                    size: 46,
-                    color: Color(0xFF0F766E),
-                  ),
-                  Positioned(
-                    top: 10,
-                    child: Container(
-                      width: 19,
-                      height: 19,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.explore_rounded,
-                          size: 15,
-                          color: Color(0xFFBA4D0C),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Badge Koordinat Batam: 1.1301° N, 104.0529° E (persis seperti gambar)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+            width: 125,
+            height: 125,
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFBA4D0C),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const ManropeFont(
-                  '1.1301° N, 104.0529° E',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF334155),
-                    letterSpacing: 0.2,
-                  ),
+              shape: BoxShape.circle,
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 20,
+                  spreadRadius: 3,
+                  offset: const Offset(0, 4),
                 ),
               ],
+            ),
+            child: ClipOval(
+              child: Image.asset(
+                'assets/images/logo_smarttrip.png',
+                fit: BoxFit.contain,
+              ),
             ),
           ),
           const SizedBox(height: 18),
