@@ -14,6 +14,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
 
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'tracking.activity' => \App\Http\Middleware\UpdateLastActivity::class,
+        ]);
     })
 
     ->withExceptions(function (Exceptions $exceptions): void {
