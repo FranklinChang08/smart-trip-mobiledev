@@ -36,8 +36,8 @@ class _HomeTabsState extends State<HomeTabs> {
   // VARIABEL API & STATE
   // ==========================================
   bool _isLoading = true;
-  List<Map<String, dynamic>> _destinations = [];
-  List<Map<String, dynamic>> _restaurants = [];
+  List _destinations = [];
+  List _restaurants = [];
   final TextEditingController _homeSearchController = TextEditingController();
 
   @override
@@ -59,12 +59,10 @@ class _HomeTabsState extends State<HomeTabs> {
 
     final String fotoStr = linkFoto.toString().trim();
 
-    // Jika sudah berupa URL lengkap, gunakan langsung.
     if (fotoStr.startsWith('http://') || fotoStr.startsWith('https://')) {
       return fotoStr;
     }
 
-    // Pisahkan endpoint foto wisata dan restoran.
     if (endpointType == 'wisata') {
       return ApiService.fotoWisataUrl(fotoStr);
     } else {
@@ -99,7 +97,7 @@ class _HomeTabsState extends State<HomeTabs> {
             ? jsonResponse
             : (jsonResponse['data'] as List<dynamic>? ?? []);
 
-        _destinations = items.take(8).map<Map<String, dynamic>>((item) {
+        _destinations = items.take(8).map((item) {
           final destination = Map<String, dynamic>.from(item);
 
           final kategoris = destination['kategoris'] as List<dynamic>? ?? [];
@@ -163,7 +161,7 @@ class _HomeTabsState extends State<HomeTabs> {
             ? jsonResponseResto
             : (jsonResponseResto['data'] as List<dynamic>? ?? []);
 
-        _restaurants = items.take(5).map<Map<String, dynamic>>((item) {
+        _restaurants = items.take(5).map((item) {
           final resto = Map<String, dynamic>.from(item);
 
           final fotoResto = resto['foto_destinasis'] as List<dynamic>? ?? [];
@@ -201,7 +199,6 @@ class _HomeTabsState extends State<HomeTabs> {
     } catch (e) {
       debugPrint('Error fetching restaurants: $e');
 
-      // Fallback data dummy jika endpoint restoran gagal diakses.
       _restaurants = [
         {
           'title': 'Gonggong Rebus Piayu Laut',
@@ -237,240 +234,343 @@ class _HomeTabsState extends State<HomeTabs> {
       );
     }
 
-    // Ambil 3 teratas untuk Destinasi Populer (bisa disorting berdasarkan rating / kunjungan)
-    final popularDestinations = List<Map<String, dynamic>>.from(
+    // Ambil 3 teratas untuk Destinasi Populer
+    final popularDestinations = List.from(
       _destinations,
     )..sort((a, b) => (b['rating'] as double).compareTo(a['rating'] as double));
     final top3Popular = popularDestinations.take(3).toList();
 
-    return SingleChildScrollView(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const AutoSlider(),
-            const SizedBox(height: 20),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isWide = constraints.maxWidth >= 600;
+        final double horizontalPadding = isWide ? 24 : 16;
 
-            CustomSearchBar(
-              controller: _homeSearchController,
-              onChanged: (_) {},
-              readOnly: false,
-
-              selectedFilter: _homeSelectedFilter,
-              selectedCategories: _homeSelectedCategories,
-
-              onApplyFilter: (_) {},
-              onApplyCategories: (_) {},
-
-              onSubmitted: (keyword) {
-                widget.onNavigateToExplore(
-                  keyword: keyword,
-                  filter: _homeSelectedFilter,
-                  categories: _homeSelectedCategories,
-                );
-              },
-
-              onApply: (filter, categories) {
-                widget.onNavigateToExplore(
-                  keyword: _homeSearchController.text,
-                  filter: filter,
-                  categories: categories,
-                );
-              },
-            ),
-
-            const SizedBox(height: 30),
-            const ManropeFont(
-              'Jelajahi Batam',
-              style: TextStyle(color: Color(0xFF00685F), fontSize: 16),
-            ),
-
-            // Header Destinasi
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(height: 4),
-                      NotoFont(
-                        'Rekomendasi Terbaik di Batam',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
+        return SingleChildScrollView(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: 16,
                 ),
-                const SizedBox(width: 12),
-                TextButton(
-                  onPressed: widget.onSeeAllPressed,
-                  child: const Row(
-                    children: [
-                      ManropeFont('Lihat Semua'),
-                      Icon(Icons.chevron_right),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Slider melebar penuh mengikuti layar
+                    const AutoSlider(),
+                    const SizedBox(height: 20),
 
-            // Horizontal List Destinasi dari API
-            SizedBox(
-              height: 350,
-              child: _destinations.isEmpty
-                  ? const Center(child: ManropeFont('Belum ada data destinasi'))
-                  : ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _destinations.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 16),
-                      itemBuilder: (context, index) {
-                        final dest = _destinations[index];
-                        return GestureDetector(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    DetailDestinationTabs(wisataId: dest['id']),
-                              ),
-                            );
-                          },
-                          child: _buildDestinationCard(
-                            dest['title'],
-                            dest['desc'],
-                            dest['district'],
-                            dest['price'],
-                            dest['image'],
-                          ),
+                    CustomSearchBar(
+                      controller: _homeSearchController,
+                      onChanged: (_) {},
+                      readOnly: false,
+                      selectedFilter: _homeSelectedFilter,
+                      selectedCategories: _homeSelectedCategories,
+                      onApplyFilter: (_) {},
+                      onApplyCategories: (_) {},
+                      onSubmitted: (keyword) {
+                        widget.onNavigateToExplore(
+                          keyword: keyword,
+                          filter: _homeSelectedFilter,
+                          categories: _homeSelectedCategories,
+                        );
+                      },
+                      onApply: (filter, categories) {
+                        widget.onNavigateToExplore(
+                          keyword: _homeSearchController.text,
+                          filter: filter,
+                          categories: categories,
                         );
                       },
                     ),
-            ),
 
-            const SizedBox(height: 20),
-            const ManropeFont(
-              'Pilihan Restoran & Kuliner',
-              style: TextStyle(color: AppColors.tertiary, fontSize: 16),
-            ),
+                    const SizedBox(height: 30),
+                    const ManropeFont(
+                      'Jelajahi Batam',
+                      style: TextStyle(color: Color(0xFF00685F), fontSize: 16),
+                    ),
 
-            // Header Kuliner/Restoran
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(height: 4),
-                      NotoFont(
-                        'Kuliner Ikonik Batam',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                TextButton(
-                  onPressed: () =>
-                      widget.onNavigateToExplore(filter: 'Restoran'),
-                  child: const Row(
-                    children: [
-                      ManropeFont('Jelajah Rasa'),
-                      Icon(Icons.chevron_right),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            // List Restoran
-            Column(
-              children: _restaurants.map((resto) {
-                return GestureDetector(
-                  onTap: () {
-                    final id = resto['id']?.toString() ?? '';
-                    if (id.isNotEmpty) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => DetailDestinationTabs(
-                            wisataId: id,
-                            jenis: 'restoran',
+                    // Header Destinasi
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(height: 4),
+                              NotoFont(
+                                'Rekomendasi Terbaik di Batam',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      );
-                    }
-                  },
-                  child: _buildFoodCard(
-                    resto['title'],
-                    resto['location'],
-                    resto['price'],
-                    resto['desc'],
-                    resto['jam'],
-                    resto['image'],
-                  ),
-                );
-              }).toList(),
-            ),
+                        const SizedBox(width: 12),
+                        TextButton(
+                          onPressed: widget.onSeeAllPressed,
+                          child: const Row(
+                            children: [
+                              ManropeFont('Lihat Semua'),
+                              Icon(Icons.chevron_right),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
 
-            const SizedBox(height: 24),
-            const ManropeFont(
-              'PALING RAMAI DIKUNJUNGI',
-              style: TextStyle(
-                color: Color(0xFF006399),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+                    // Destinasi: Tetap Horizontal Slider di semua ukuran layar
+                    SizedBox(
+                      height: 350,
+                      child: _destinations.isEmpty
+                          ? const Center(
+                              child: ManropeFont('Belum ada data destinasi'),
+                            )
+                          : ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: _destinations.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 16),
+                              itemBuilder: (context, index) {
+                                final dest = _destinations[index];
+                                return GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            DetailDestinationTabs(
+                                              wisataId: dest['id'],
+                                            ),
+                                      ),
+                                    );
+                                  },
+                                  child: _buildDestinationCard(
+                                    dest['title'],
+                                    dest['desc'],
+                                    dest['district'],
+                                    dest['price'],
+                                    dest['image'],
+                                    isGrid: false,
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+
+                    const SizedBox(height: 28),
+                    const ManropeFont(
+                      'Pilihan Restoran & Kuliner',
+                      style: TextStyle(color: AppColors.tertiary, fontSize: 16),
+                    ),
+
+                    // Header Kuliner/Restoran
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(height: 4),
+                              NotoFont(
+                                'Kuliner Ikonik Batam',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        TextButton(
+                          onPressed: () =>
+                              widget.onNavigateToExplore(filter: 'Restoran'),
+                          child: const Row(
+                            children: [
+                              ManropeFont('Jelajah Rasa'),
+                              Icon(Icons.chevron_right),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Restoran: List vertikal di mobile, Grid 2x2 di atas mobile
+                    if (isWide)
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: _restaurants.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 16,
+                              mainAxisSpacing: 16,
+                              mainAxisExtent: 185,
+                            ),
+                        itemBuilder: (context, index) {
+                          final resto = _restaurants[index];
+                          return GestureDetector(
+                            onTap: () {
+                              final id = resto['id']?.toString() ?? '';
+                              if (id.isNotEmpty) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => DetailDestinationTabs(
+                                      wisataId: id,
+                                      jenis: 'restoran',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            child: _buildFoodCard(
+                              resto['title'],
+                              resto['location'],
+                              resto['price'],
+                              resto['desc'],
+                              resto['jam'],
+                              resto['image'],
+                            ),
+                          );
+                        },
+                      )
+                    else
+                      Column(
+                        children: _restaurants.map((resto) {
+                          return GestureDetector(
+                            onTap: () {
+                              final id = resto['id']?.toString() ?? '';
+                              if (id.isNotEmpty) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => DetailDestinationTabs(
+                                      wisataId: id,
+                                      jenis: 'restoran',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            child: _buildFoodCard(
+                              resto['title'],
+                              resto['location'],
+                              resto['price'],
+                              resto['desc'],
+                              resto['jam'],
+                              resto['image'],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+
+                    const SizedBox(height: 28),
+                    const ManropeFont(
+                      'PALING RAMAI DIKUNJUNGI',
+                      style: TextStyle(
+                        color: Color(0xFF006399),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const NotoFont(
+                      'Destinasi Terpopuler di Batam',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Destinasi Populer: List di mobile, Grid 3 kolom (3x3) di atas mobile
+                    if (isWide)
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: top3Popular.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 16,
+                              mainAxisSpacing: 16,
+                              mainAxisExtent: 90,
+                            ),
+                        itemBuilder: (context, index) {
+                          final dest = top3Popular[index];
+                          final colors = [0xFFC05400, 0xFF00685F, 0xFF006399];
+                          return GestureDetector(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => DetailDestinationTabs(
+                                    wisataId: dest['id'],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: _buildPopularDestinationCard(
+                              colors[index % colors.length],
+                              '#${index + 1}',
+                              dest['title'],
+                              dest['total_visit'],
+                              dest['district'],
+                            ),
+                          );
+                        },
+                      )
+                    else
+                      Column(
+                        children: List.generate(top3Popular.length, (index) {
+                          final dest = top3Popular[index];
+                          final colors = [0xFFC05400, 0xFF00685F, 0xFF006399];
+                          return GestureDetector(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => DetailDestinationTabs(
+                                    wisataId: dest['id'],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: _buildPopularDestinationCard(
+                              colors[index % colors.length],
+                              '#${index + 1}',
+                              dest['title'],
+                              dest['total_visit'],
+                              dest['district'],
+                            ),
+                          );
+                        }),
+                      ),
+                    const SizedBox(height: 80),
+                  ],
+                ),
               ),
             ),
-            const NotoFont(
-              'Destinasi Terpopuler di Batam',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-
-            // List Destinasi Populer (3 Teratas Dinamis)
-            Column(
-              children: List.generate(top3Popular.length, (index) {
-                final dest = top3Popular[index];
-                final colors = [0xFFC05400, 0xFF00685F, 0xFF006399];
-                return GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            DetailDestinationTabs(wisataId: dest['id']),
-                      ),
-                    );
-                  },
-                  child: _buildPopularDestinationCard(
-                    colors[index % colors.length],
-                    '#${index + 1}',
-                    dest['title'],
-                    dest['total_visit'],
-                    dest['district'],
-                  ),
-                );
-              }),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -481,10 +581,11 @@ class _HomeTabsState extends State<HomeTabs> {
     String desc,
     String district,
     String price,
-    String image,
-  ) {
+    String image, {
+    bool isGrid = false,
+  }) {
     return SizedBox(
-      width: 340,
+      width: isGrid ? double.infinity : 340,
       child: Card(
         color: Colors.white,
         clipBehavior: Clip.antiAlias,
@@ -613,8 +714,8 @@ class _HomeTabsState extends State<HomeTabs> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                height: 150,
-                width: 150,
+                height: 140,
+                width: 140,
                 decoration: BoxDecoration(
                   color: Colors.grey.shade300,
                   borderRadius: BorderRadius.circular(12),
@@ -628,33 +729,38 @@ class _HomeTabsState extends State<HomeTabs> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF00685F)
-                                .withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: ManropeFont(
-                            location,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF00685F),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 11,
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF00685F)
+                                  .withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: ManropeFont(
+                              location,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF00685F),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
+                              ),
                             ),
                           ),
                         ),
+                        const SizedBox(width: 6),
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             const Icon(
                               CupertinoIcons.clock,
@@ -756,6 +862,7 @@ class _HomeTabsState extends State<HomeTabs> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ManropeFont(

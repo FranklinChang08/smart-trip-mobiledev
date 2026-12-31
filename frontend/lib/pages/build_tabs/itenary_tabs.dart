@@ -86,8 +86,6 @@ class _TripItineraryTabState extends State<TripItineraryTab> {
           selectedAreas: plan.selectedAreas,
           notes: plan.notes,
           isDraft: plan.isDraft,
-
-          // Menggunakan relasi hari_perjalanan
           initialHariPerjalanan: plan.hariPerjalanan,
         ),
       ),
@@ -158,45 +156,76 @@ class _TripItineraryTabState extends State<TripItineraryTab> {
         ? _allPlans.where((p) => p.id != heroPlan.id).toList()
         : <SavedTripPlan>[];
 
-    return RefreshIndicator(
-      onRefresh: _loadPlans,
-      color: AppColors.primary,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            const ManropeFont(
-              'Rencana Perjalanan',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = constraints.maxWidth;
+        final int crossAxisCount = width >= 1024
+            ? 3 // Desktop: 3 kolom
+            : width >= 600
+                ? 2 // Tablet: 2 kolom
+                : 1; // Mobile: 1 kolom
+        final bool isWide = crossAxisCount > 1;
+        final double horizontalPadding = isWide ? 24 : 20;
+
+        return RefreshIndicator(
+          onRefresh: _loadPlans,
+          color: AppColors.primary,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1280),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPadding,
+                    vertical: 24,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Header
+                      const ManropeFont(
+                        'Rencana Perjalanan',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      if (_isLoading)
+                        _buildLoadingState()
+                      else if (_allPlans.isEmpty || heroPlan == null)
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: EmptyTripPlanView(
+                              onCreatePlan: _openCreateTripPlan,
+                              isGuest: widget.isGuest,
+                            ),
+                          ),
+                        )
+                      else ...[
+                        _buildHeroPlanCard(heroPlan),
+                        if (otherPlans.isNotEmpty) ...[
+                          const SizedBox(height: 28),
+                          _buildOtherPlansSection(
+                            otherPlans,
+                            crossAxisCount: crossAxisCount,
+                          ),
+                        ],
+                      ],
+
+                      const SizedBox(height: 90),
+                    ],
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 20),
-
-            if (_isLoading)
-              _buildLoadingState()
-            else if (_allPlans.isEmpty || heroPlan == null)
-              EmptyTripPlanView(
-                onCreatePlan: _openCreateTripPlan,
-                isGuest: widget.isGuest,
-              )
-            else ...[
-              _buildHeroPlanCard(heroPlan),
-              if (otherPlans.isNotEmpty) ...[
-                const SizedBox(height: 28),
-                _buildOtherPlansSection(otherPlans),
-              ],
-            ],
-
-            const SizedBox(height: 90),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -434,7 +463,190 @@ class _TripItineraryTabState extends State<TripItineraryTab> {
     );
   }
 
-  Widget _buildOtherPlansSection(List<SavedTripPlan> otherPlans) {
+  Widget _buildOtherPlanCard(SavedTripPlan p, {bool isGrid = false}) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment:
+            isGrid ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: ManropeFont(
+                      p.tripName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  if (p.isDraft) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Draf',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    ),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      p.durationLabel,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    icon: const Icon(
+                      Icons.more_vert,
+                      size: 18,
+                      color: AppColors.textSecondary,
+                    ),
+                    onSelected: (val) {
+                      if (val == 'activate') {
+                        _setActivePlan(p.id);
+                      } else if (val == 'delete') {
+                        _confirmDeletePlan(p);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'activate',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.check_circle_outline,
+                              size: 16,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 8),
+                            Text('Jadikan Rencana Aktif'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.delete_outline,
+                              size: 16,
+                              color: Colors.red,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Hapus Rencana',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Mulai: ${p.startLocation} • Rute: ${p.routeLabel}',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: Colors.grey.shade600,
+                ),
+                maxLines: isGrid ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  p.budget.startsWith('Rp') ? p.budget : 'Rp ${p.budget}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _openTripDetail(p),
+                icon: const Icon(Icons.arrow_forward, size: 14),
+                label: const Text(
+                  'Buka Itinerary',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOtherPlansSection(
+    List<SavedTripPlan> otherPlans, {
+    required int crossAxisCount,
+  }) {
+    final bool isGrid = crossAxisCount > 1;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -460,177 +672,29 @@ class _TripItineraryTabState extends State<TripItineraryTab> {
           ],
         ),
         const SizedBox(height: 12),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: otherPlans.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final p = otherPlans[index];
-            return Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ManropeFont(
-                          p.tripName,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (p.isDraft) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          margin: const EdgeInsets.only(right: 6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            'Draf',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFB45309),
-                            ),
-                          ),
-                        ),
-                      ],
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          p.durationLabel,
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      PopupMenuButton<String>(
-                        icon: const Icon(
-                          Icons.more_vert,
-                          size: 18,
-                          color: AppColors.textSecondary,
-                        ),
-                        onSelected: (val) {
-                          if (val == 'activate') {
-                            _setActivePlan(p.id);
-                          } else if (val == 'delete') {
-                            _confirmDeletePlan(p);
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'activate',
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.check_circle_outline,
-                                  size: 16,
-                                  color: AppColors.primary,
-                                ),
-                                SizedBox(width: 8),
-                                Text('Jadikan Rencana Aktif'),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.delete_outline,
-                                  size: 16,
-                                  color: Colors.red,
-                                ),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Hapus Rencana',
-                                  style: TextStyle(color: Colors.red),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Mulai: ${p.startLocation} • Rute: ${p.routeLabel}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: Colors.grey.shade600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        p.budget.startsWith('Rp') ? p.budget : 'Rp ${p.budget}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => _openTripDetail(p),
-                        icon: const Icon(Icons.arrow_forward, size: 14),
-                        label: const Text(
-                          'Buka Itinerary',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+        if (isGrid)
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: otherPlans.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              crossAxisSpacing: 16,
+              mainAxisSpacing: 16,
+              mainAxisExtent: 175,
+            ),
+            itemBuilder: (context, index) =>
+                _buildOtherPlanCard(otherPlans[index], isGrid: true),
+          )
+        else
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: otherPlans.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, index) =>
+                _buildOtherPlanCard(otherPlans[index], isGrid: false),
+          ),
       ],
     );
   }

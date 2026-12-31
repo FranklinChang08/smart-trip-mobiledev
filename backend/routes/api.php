@@ -21,13 +21,15 @@ Route::prefix('forgot-password')->group(function () {
     Route::post('/reset', [AuthController::class, 'forgotPasswordReset']);
 });
 
-Route::middleware(['auth:sanctum', 'tracking.activity'])->group(function () {
+Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'profile']);
     Route::put('/user/profile', [AuthController::class, 'updateProfile']);
     Route::put('/user/password', [AuthController::class, 'updatePassword']);
     Route::post('/user/foto', [AuthController::class, 'uploadFotoProfil']);
+});
 
+Route::middleware('tracking.activity')->group(function () {
     Route::get('/user/foto/{filename}', [AuthController::class, 'showFotoProfil']);
 
     Route::get('/kategori', function (Request $request) {

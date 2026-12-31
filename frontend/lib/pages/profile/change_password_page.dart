@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:frontend/components/app_notification.dart';
 import 'package:frontend/components/font/manrope_font.dart';
@@ -11,10 +12,7 @@ import 'package:frontend/services/auth_service.dart';
 class ChangePasswordPage extends StatefulWidget {
   final bool isForgotPassword;
 
-  const ChangePasswordPage({
-    super.key,
-    this.isForgotPassword = false,
-  });
+  const ChangePasswordPage({super.key, this.isForgotPassword = false});
 
   @override
   State<ChangePasswordPage> createState() => _ChangePasswordPageState();
@@ -28,10 +26,11 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   final _confirmPasswordController = TextEditingController();
 
   // Controller & FocusNode untuk 6-digit OTP
-  final List<TextEditingController> _otpControllers =
-      List.generate(6, (_) => TextEditingController());
-  final List<FocusNode> _otpFocusNodes =
-      List.generate(6, (_) => FocusNode());
+  final List<TextEditingController> _otpControllers = List.generate(
+    6,
+    (_) => TextEditingController(),
+  );
+  final List<FocusNode> _otpFocusNodes = List.generate(6, (_) => FocusNode());
 
   int _forgotStep = 1;
 
@@ -87,8 +86,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     });
   }
 
-  String get _enteredOtp =>
-      _otpControllers.map((c) => c.text.trim()).join();
+  String get _enteredOtp => _otpControllers.map((c) => c.text.trim()).join();
 
   // ==========================================
   // HANDLERS UNTUK ALUR LUPA PASSWORD
@@ -123,7 +121,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     setState(() => _isLoading = false);
 
     if (res['success'] == true) {
-      // Bersihkan kotak OTP
       for (final c in _otpControllers) {
         c.clear();
       }
@@ -264,7 +261,9 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       AppNotification.showSuccess(
         context,
         title: 'Kata Sandi Berhasil Dibuat',
-        message: res['message'] ?? 'Kata sandi berhasil diperbarui. Silakan login kembali.',
+        message:
+            res['message'] ??
+            'Kata sandi berhasil diperbarui. Silakan login kembali.',
       );
 
       await Future.delayed(const Duration(milliseconds: 500));
@@ -281,7 +280,8 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       AppNotification.showError(
         context,
         title: 'Gagal Memperbarui Kata Sandi',
-        message: res['message'] ?? 'Terjadi kesalahan saat menyimpan kata sandi.',
+        message:
+            res['message'] ?? 'Terjadi kesalahan saat menyimpan kata sandi.',
       );
     }
   }
@@ -359,11 +359,9 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     if (widget.isForgotPassword) {
-      // Alur Lupa Password
       String appTitle = 'Lupa Password';
       if (_forgotStep == 2) {
         appTitle = 'Kode OTP';
@@ -412,8 +410,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                   context,
                   type: NotificationType.info,
                   title: 'Bantuan Pemulihan Akun',
-                  message:
-                      'Pastikan email yang Anda gunakan sama dengan email yang didaftarkan pada aplikasi SmartTrip.',
+                  message: 'Pastikan email yang Anda gunakan sama dengan email yang didaftarkan pada aplikasi SmartTrip.',
                 );
               },
             ),
@@ -421,27 +418,42 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           ],
         ),
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            child: Column(
-              children: [
-                if (_forgotStep == 1) ...[
-                  _buildForgotPasswordEmailStep(),
-                ] else if (_forgotStep == 2) ...[
-                  _buildForgotPasswordOtpStep(),
-                ] else ...[
-                  _buildForgotPasswordNewPasswordStep(),
-                ],
-                const SizedBox(height: 16),
-                _buildSecurityFooterBadge(),
-                const SizedBox(height: 20),
-              ],
-            ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final bool isWide = constraints.maxWidth >= 600;
+
+              return SingleChildScrollView(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isWide ? 24 : 20,
+                        vertical: isWide ? 24 : 12,
+                      ),
+                      child: Column(
+                        children: [
+                          if (_forgotStep == 1) ...[
+                            _buildForgotPasswordEmailStep(),
+                          ] else if (_forgotStep == 2) ...[
+                            _buildForgotPasswordOtpStep(),
+                          ] else ...[
+                            _buildForgotPasswordNewPasswordStep(),
+                          ],
+                          const SizedBox(height: 16),
+                          _buildSecurityFooterBadge(),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       );
     } else {
-
       return _buildNormalChangePassword(context);
     }
   }
@@ -459,7 +471,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
         border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -468,7 +480,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Icon ilustrasi amplop/email
           Container(
             width: 72,
             height: 72,
@@ -521,17 +532,16 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
           const SizedBox(height: 28),
 
-          // Tombol Kirim Kode OTP
           SizedBox(
             width: double.infinity,
             height: 50,
             child: ElevatedButton(
               onPressed: _isLoading ? null : _handleSendEmailOtp,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFBA4D0C), // Terracotta
+                backgroundColor: const Color(0xFFBA4D0C),
                 foregroundColor: Colors.white,
                 elevation: 2,
-                shadowColor: const Color(0xFFBA4D0C).withOpacity(0.3),
+                shadowColor: const Color(0xFFBA4D0C).withValues(alpha: 0.3),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -568,7 +578,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           ),
           const SizedBox(height: 12),
 
-          // Tombol Kembali
           SizedBox(
             width: double.infinity,
             height: 48,
@@ -599,7 +608,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
         border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 18,
             offset: const Offset(0, 4),
           ),
@@ -608,7 +617,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Logo bulat SmartTrip
           Container(
             width: 125,
             height: 125,
@@ -634,7 +642,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           ),
           const SizedBox(height: 18),
 
-          // Judul "Verifikasi Kode OTP"
           const ManropeFont(
             'Verifikasi Kode OTP',
             style: TextStyle(
@@ -645,7 +652,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           ),
           const SizedBox(height: 8),
 
-          // Subtitle deskripsi
           const ManropeFont(
             'Masukkan 6-digit kode verifikasi yang kami kirimkan ke akun email anda:',
             textAlign: TextAlign.center,
@@ -668,12 +674,11 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           ],
           const SizedBox(height: 24),
 
-          // 6 Kotak Input OTP
+          // 6 Kotak Input OTP responsif
           _buildOtpInputRow(),
 
           const SizedBox(height: 20),
 
-          // Indikator Timer Kadaluwarsa "Kode kadaluwarsa dalam 00:59"
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -704,7 +709,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
           const SizedBox(height: 24),
 
-          // Tombol Oranye Terracotta "Verifikasi & Lanjutkan ->"
           SizedBox(
             width: double.infinity,
             height: 52,
@@ -714,7 +718,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 backgroundColor: const Color(0xFFBA4D0C),
                 foregroundColor: Colors.white,
                 elevation: 2,
-                shadowColor: const Color(0xFFBA4D0C).withOpacity(0.35),
+                shadowColor: const Color(0xFFBA4D0C).withValues(alpha: 0.35),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -752,15 +756,11 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
           const SizedBox(height: 22),
 
-          // Bagian Belum Menerima Kode OTP & Kirim Ulang Kode
           Column(
             children: [
               const ManropeFont(
                 'Belum menerima kode OTP?',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF64748B),
-                ),
+                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 6),
               GestureDetector(
@@ -800,99 +800,113 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     );
   }
 
-  // Row 6 kotak OTP
+  // Row 6 kotak OTP yang responsif terhadap lebar layar
   Widget _buildOtpInputRow() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(6, (index) {
-        final isLast = index == 5;
-        final hasFocus = _otpFocusNodes[index].hasFocus;
-        final hasText = _otpControllers[index].text.isNotEmpty;
-
-        return Container(
-          width: 44,
-          height: 54,
-          margin: EdgeInsets.only(right: isLast ? 0 : 8),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: hasFocus
-                ? Colors.white
-                : (hasText ? const Color(0xFFF8FAFC) : const Color(0xFFF1F5F9)),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: hasFocus
-                  ? const Color(0xFF0F766E)
-                  : (hasText
-                      ? const Color(0xFF94A3B8)
-                      : const Color(0xFFE2E8F0)),
-              width: hasFocus ? 1.8 : 1.0,
-            ),
-            boxShadow: hasFocus
-                ? [
-                    BoxShadow(
-                      color: const Color(0xFF0F766E).withOpacity(0.15),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
-          ),
-          child: TextField(
-            controller: _otpControllers[index],
-            focusNode: _otpFocusNodes[index],
-            textAlign: TextAlign.center,
-            keyboardType: TextInputType.number,
-            maxLength: 1,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
-            decoration: const InputDecoration(
-              counterText: '',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.zero,
-            ),
-            onChanged: (val) {
-              if (val.length > 1) {
-                final digits = val.replaceAll(RegExp(r'[^0-9]'), '');
-                for (int i = 0; i < 6 && i < digits.length; i++) {
-                  _otpControllers[i].text = digits[i];
-                }
-                if (digits.length >= 6) {
-                  _otpFocusNodes[5].requestFocus();
-                } else {
-                  _otpFocusNodes[digits.length].requestFocus();
-                }
-                setState(() {});
-                return;
-              }
-
-              if (val.isNotEmpty) {
-                if (index < 5) {
-                  _otpFocusNodes[index + 1].requestFocus();
-                } else {
-                  _otpFocusNodes[index].unfocus();
-                }
-              } else {
-                if (index > 0) {
-                  _otpFocusNodes[index - 1].requestFocus();
-                }
-              }
-              setState(() {});
-            },
-          ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const double gap = 8;
+        final double boxWidth = ((constraints.maxWidth - (gap * 5)) / 6).clamp(
+          36.0,
+          52.0,
         );
-      }),
+        final double boxHeight = (boxWidth * 1.2).clamp(48.0, 60.0);
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(6, (index) {
+            final isLast = index == 5;
+            final hasFocus = _otpFocusNodes[index].hasFocus;
+            final hasText = _otpControllers[index].text.isNotEmpty;
+
+            return Container(
+              width: boxWidth,
+              height: boxHeight,
+              margin: EdgeInsets.only(right: isLast ? 0 : gap),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: hasFocus
+                    ? Colors.white
+                    : (hasText
+                          ? const Color(0xFFF8FAFC)
+                          : const Color(0xFFF1F5F9)),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: hasFocus
+                      ? const Color(0xFF0F766E)
+                      : (hasText
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFFE2E8F0)),
+                  width: hasFocus ? 1.8 : 1.0,
+                ),
+                boxShadow: hasFocus
+                    ? [
+                        BoxShadow(
+                          color: const Color(0xFF0F766E)
+                              .withValues(alpha: 0.15),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: TextField(
+                controller: _otpControllers[index],
+                focusNode: _otpFocusNodes[index],
+                textAlign: TextAlign.center,
+                keyboardType: TextInputType.number,
+                maxLength: 1,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+                decoration: const InputDecoration(
+                  counterText: '',
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onChanged: (val) {
+                  if (val.length > 1) {
+                    final digits = val.replaceAll(RegExp(r'[^0-9]'), '');
+                    for (int i = 0; i < 6 && i < digits.length; i++) {
+                      _otpControllers[i].text = digits[i];
+                    }
+                    if (digits.length >= 6) {
+                      _otpFocusNodes[5].requestFocus();
+                    } else {
+                      _otpFocusNodes[digits.length].requestFocus();
+                    }
+                    setState(() {});
+                    return;
+                  }
+
+                  if (val.isNotEmpty) {
+                    if (index < 5) {
+                      _otpFocusNodes[index + 1].requestFocus();
+                    } else {
+                      _otpFocusNodes[index].unfocus();
+                    }
+                  } else {
+                    if (index > 0) {
+                      _otpFocusNodes[index - 1].requestFocus();
+                    }
+                  }
+                  setState(() {});
+                },
+              ),
+            );
+          }),
+        );
+      },
     );
   }
 
   // ==========================================
   // WIDGET STEP 3: BUAT KATA SANDI BARU (LUPA PASSWORD)
-  // (Tanpa form Kata Sandi Saat Ini karena pengguna lupa)
   // ==========================================
   Widget _buildForgotPasswordNewPasswordStep() {
-    final bool isMatching = _newPasswordController.text.isNotEmpty &&
+    final bool isMatching =
+        _newPasswordController.text.isNotEmpty &&
         _newPasswordController.text == _confirmPasswordController.text;
 
     return Container(
@@ -904,7 +918,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
         border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 18,
             offset: const Offset(0, 4),
           ),
@@ -956,7 +970,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           ),
           const SizedBox(height: 24),
 
-          // 1. Kata Sandi Baru
           ProfileTextField(
             label: 'Kata Sandi Baru',
             isRequired: true,
@@ -985,25 +998,18 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
           const SizedBox(height: 12),
 
-          // Indikator Kekuatan Sandi
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: const Color(0xFFE2E8F0),
-                width: 0.8,
-              ),
+              border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
             ),
-            child: PasswordStrengthMeter(
-              password: _newPasswordController.text,
-            ),
+            child: PasswordStrengthMeter(password: _newPasswordController.text),
           ),
 
           const SizedBox(height: 18),
 
-          // 2. Konfirmasi Kata Sandi Baru
           ProfileTextField(
             label: 'Konfirmasi Kata Sandi Baru',
             isRequired: true,
@@ -1052,17 +1058,16 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
           const SizedBox(height: 28),
 
-          // Tombol Simpan Sandi Baru
           SizedBox(
             width: double.infinity,
             height: 50,
             child: ElevatedButton(
               onPressed: _isLoading ? null : _handleResetPassword,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFBA4D0C), 
+                backgroundColor: const Color(0xFFBA4D0C),
                 foregroundColor: Colors.white,
                 elevation: 2,
-                shadowColor: const Color(0xFFBA4D0C).withOpacity(0.3),
+                shadowColor: const Color(0xFFBA4D0C).withValues(alpha: 0.3),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -1100,7 +1105,6 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
           const SizedBox(height: 12),
 
-          // Tombol Batal
           SizedBox(
             width: double.infinity,
             height: 48,
@@ -1130,18 +1134,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   }
 
   Widget _buildSecurityFooterBadge() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 8),
+    return const Padding(
+      padding: EdgeInsets.only(top: 8, bottom: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
-            Icons.verified_user_rounded,
-            size: 17,
-            color: Color(0xFF0F766E),
-          ),
-          const SizedBox(width: 8),
-          const ManropeFont(
+          Icon(Icons.verified_user_rounded, size: 17, color: Color(0xFF0F766E)),
+          SizedBox(width: 8),
+          ManropeFont(
             'Data dan privasi Anda terenkripsi aman',
             style: TextStyle(
               fontSize: 12.5,
@@ -1154,9 +1154,9 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     );
   }
 
-
   Widget _buildNormalChangePassword(BuildContext context) {
-    final bool isMatching = _newPasswordController.text.isNotEmpty &&
+    final bool isMatching =
+        _newPasswordController.text.isNotEmpty &&
         _newPasswordController.text == _confirmPasswordController.text;
 
     return Scaffold(
@@ -1189,8 +1189,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 context,
                 type: NotificationType.info,
                 title: 'Bantuan Keamanan',
-                message:
-                    'Gunakan minimal 8 karakter dengan kombinasi huruf besar, kecil, angka, dan simbol.',
+                message: 'Gunakan minimal 8 karakter dengan kombinasi huruf besar, kecil, angka, dan simbol.',
               );
             },
           ),
@@ -1206,244 +1205,259 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const ManropeFont(
-                'Ubah Kata Sandi',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const ManropeFont(
-                'Perbarui kata sandi akun Anda untuk perlindungan maksimal.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 24),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bool isWide = constraints.maxWidth >= 600;
 
-              // 1. Kata Sandi Saat Ini
-              ProfileTextField(
-                label: 'Kata Sandi Saat Ini',
-                controller: _currentPasswordController,
-                hintText: 'Masukkan kata sandi lama',
-                obscureText: _obscureCurrent,
-                prefix: const Icon(
-                  Icons.vpn_key_outlined,
-                  size: 19,
-                  color: AppColors.textSecondary,
-                ),
-                suffix: IconButton(
-                  icon: Icon(
-                    _obscureCurrent
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: AppColors.textSecondary,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() => _obscureCurrent = !_obscureCurrent);
-                  },
-                ),
-                trailingLabel: GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            const ChangePasswordPage(isForgotPassword: true),
-                      ),
-                    );
-                  },
-                  child: const ManropeFont(
-                    'Lupa Kata Sandi?',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF0D9488),
+            return SingleChildScrollView(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isWide ? 24 : 20,
+                      vertical: isWide ? 24 : 16,
                     ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-              // 2. Kata Sandi Baru
-              ProfileTextField(
-                label: 'Kata Sandi Baru',
-                controller: _newPasswordController,
-                hintText: 'masukan kata sandi baru',
-                obscureText: _obscureNew,
-                onChanged: (_) => setState(() {}),
-                prefix: const Icon(
-                  Icons.lock_outline_rounded,
-                  size: 19,
-                  color: AppColors.textSecondary,
-                ),
-                suffix: IconButton(
-                  icon: Icon(
-                    _obscureNew
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: AppColors.textSecondary,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() => _obscureNew = !_obscureNew);
-                  },
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Indikator Kekuatan Sandi
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: const Color(0xFFE2E8F0),
-                    width: 0.8,
-                  ),
-                ),
-                child: PasswordStrengthMeter(
-                  password: _newPasswordController.text,
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-              // 3. Konfirmasi Kata Sandi Baru
-              ProfileTextField(
-                label: 'Konfirmasi Kata Sandi Baru',
-                controller: _confirmPasswordController,
-                hintText: 'konfirmasi sandi baru',
-                obscureText: _obscureConfirm,
-                onChanged: (_) => setState(() {}),
-                prefix: const Icon(
-                  Icons.lock_reset_rounded,
-                  size: 21,
-                  color: AppColors.textSecondary,
-                ),
-                suffix: IconButton(
-                  icon: Icon(
-                    _obscureConfirm
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: AppColors.textSecondary,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() => _obscureConfirm = !_obscureConfirm);
-                  },
-                ),
-                trailingLabel: isMatching
-                    ? const Row(
-                        children: [
-                          Icon(
-                            Icons.check_rounded,
-                            size: 15,
-                            color: Color(0xFF0D9488),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const ManropeFont(
+                          'Ubah Kata Sandi',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
                           ),
-                          SizedBox(width: 4),
-                          ManropeFont(
-                            'Cocok',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0D9488),
+                        ),
+                        const SizedBox(height: 6),
+                        const ManropeFont(
+                          'Perbarui kata sandi akun Anda untuk perlindungan maksimal.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        ProfileTextField(
+                          label: 'Kata Sandi Saat Ini',
+                          controller: _currentPasswordController,
+                          hintText: 'Masukkan kata sandi lama',
+                          obscureText: _obscureCurrent,
+                          prefix: const Icon(
+                            Icons.vpn_key_outlined,
+                            size: 19,
+                            color: AppColors.textSecondary,
+                          ),
+                          suffix: IconButton(
+                            icon: Icon(
+                              _obscureCurrent
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              color: AppColors.textSecondary,
+                              size: 20,
+                            ),
+                            onPressed: () {
+                              setState(
+                                () => _obscureCurrent = !_obscureCurrent,
+                              );
+                            },
+                          ),
+                          trailingLabel: GestureDetector(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const ChangePasswordPage(
+                                    isForgotPassword: true,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: const ManropeFont(
+                              'Lupa Kata Sandi?',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF0D9488),
+                              ),
                             ),
                           ),
-                        ],
-                      )
-                    : null,
-              ),
+                        ),
 
-              const SizedBox(height: 36),
+                        const SizedBox(height: 18),
 
-              // Tombol Perbarui Kata Sandi
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _handleSubmitNormal,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2.2,
+                        ProfileTextField(
+                          label: 'Kata Sandi Baru',
+                          controller: _newPasswordController,
+                          hintText: 'masukan kata sandi baru',
+                          obscureText: _obscureNew,
+                          onChanged: (_) => setState(() {}),
+                          prefix: const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 19,
+                            color: AppColors.textSecondary,
                           ),
-                        )
-                      : const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.lock_outline,
-                              size: 18,
-                              color: Colors.white,
+                          suffix: IconButton(
+                            icon: Icon(
+                              _obscureNew
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              color: AppColors.textSecondary,
+                              size: 20,
                             ),
-                            SizedBox(width: 8),
-                            ManropeFont(
-                              'Perbarui Kata Sandi',
+                            onPressed: () {
+                              setState(() => _obscureNew = !_obscureNew);
+                            },
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFFE2E8F0),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: PasswordStrengthMeter(
+                            password: _newPasswordController.text,
+                          ),
+                        ),
+
+                        const SizedBox(height: 18),
+
+                        ProfileTextField(
+                          label: 'Konfirmasi Kata Sandi Baru',
+                          controller: _confirmPasswordController,
+                          hintText: 'konfirmasi sandi baru',
+                          obscureText: _obscureConfirm,
+                          onChanged: (_) => setState(() {}),
+                          prefix: const Icon(
+                            Icons.lock_reset_rounded,
+                            size: 21,
+                            color: AppColors.textSecondary,
+                          ),
+                          suffix: IconButton(
+                            icon: Icon(
+                              _obscureConfirm
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              color: AppColors.textSecondary,
+                              size: 20,
+                            ),
+                            onPressed: () {
+                              setState(
+                                () => _obscureConfirm = !_obscureConfirm,
+                              );
+                            },
+                          ),
+                          trailingLabel: isMatching
+                              ? const Row(
+                                  children: [
+                                    Icon(
+                                      Icons.check_rounded,
+                                      size: 15,
+                                      color: Color(0xFF0D9488),
+                                    ),
+                                    SizedBox(width: 4),
+                                    ManropeFont(
+                                      'Cocok',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF0D9488),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        ),
+
+                        const SizedBox(height: 36),
+
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton(
+                            onPressed: _isLoading ? null : _handleSubmitNormal,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2.2,
+                                    ),
+                                  )
+                                : const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.lock_outline,
+                                        size: 18,
+                                        color: Colors.white,
+                                      ),
+                                      SizedBox(width: 8),
+                                      ManropeFont(
+                                        'Perbarui Kata Sandi',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.pop(context),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFF1F5F9),
+                              foregroundColor: AppColors.textPrimary,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: const ManropeFont(
+                              'Batal',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                                color: AppColors.textPrimary,
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Tombol Batal
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFF1F5F9),
-                    foregroundColor: AppColors.textPrimary,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const ManropeFont(
-                    'Batal',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                        const SizedBox(height: 24),
+                      ],
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

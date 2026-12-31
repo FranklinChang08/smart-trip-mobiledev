@@ -33,7 +33,8 @@ class _ExploreTabsState extends State<ExploreTabs> {
   // =========================================================
   final FocusNode _searchFocusNode = FocusNode();
   int _currentPage = 1;
-  final int _itemsPerPage = 5;
+  final int _itemsPerPage =
+      6; // Pas untuk 1 kolom, 2x3 (tablet), maupun 3x2 (desktop)
 
   final String _apiUrl = ApiService.wisataUrl;
   final String _restoranApiUrl = ApiService.restoranUrl;
@@ -342,18 +343,14 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
     final results = _destinations.where((destination) {
       final title = (destination['title'] ?? '').toString().toLowerCase();
-
       final location = (destination['location'] ?? '').toString().toLowerCase();
-
       final tag = (destination['tag'] ?? '').toString().toLowerCase();
-
       final jenis = (destination['jenis_data'] ?? '').toString().toLowerCase();
 
       final categoryNames = _extractRelation(destination['kategoris'])
           .map((item) => (item['nama_kategori'] ?? '').toString().toLowerCase())
           .join(' ');
 
-      // Search berdasarkan nama, alamat, dan seluruh kategori.
       final matchesSearch =
           query.isEmpty ||
           title.contains(query) ||
@@ -361,7 +358,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
           tag.contains(query) ||
           categoryNames.contains(query);
 
-      // Filter tipe destinasi.
       final matchesFilter = switch (_selectedFilter) {
         'Wisata' => jenis == 'wisata',
         'Restoran' => jenis == 'restoran',
@@ -369,13 +365,11 @@ class _ExploreTabsState extends State<ExploreTabs> {
         _ => true,
       };
 
-      // Filter kategori yang dipilih.
       final matchesCategory = _matchesDestinationCategory(destination);
 
       return matchesSearch && matchesFilter && matchesCategory;
     }).toList();
 
-    // Sorting rating tertinggi.
     if (_selectedSort == 'Rating Tertinggi') {
       results.sort((a, b) {
         final ratingA = _toDouble(a['rating']);
@@ -471,8 +465,7 @@ class _ExploreTabsState extends State<ExploreTabs> {
   }
 
   // =========================================================
-  // MAIN UI
-  // Desain utama dipertahankan.
+  // MAIN UI (Responsive: Mobile 1 col, Tablet 2x2, Desktop 3x3)
   // =========================================================
 
   @override
@@ -480,81 +473,123 @@ class _ExploreTabsState extends State<ExploreTabs> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                children: [
-                  _buildSearchBar(),
-                  const SizedBox(height: 12),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final double width = constraints.maxWidth;
+            final int crossAxisCount = width >= 1024
+                ? 3 // Desktop: 3 kolom
+                : width >= 600
+                ? 2 // Tablet: 2 kolom
+                : 1; // Mobile: 1 kolom
+            final bool isGrid = crossAxisCount > 1;
+            final double horizontalPadding = isGrid ? 24 : 16;
 
-                  if (_isLoading)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(),
-                      ),
-                    )
-                  else if (_errorMessage != null)
-                    Center(
-                      child: Column(
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1280),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: horizontalPadding,
+                          vertical: 8,
+                        ),
                         children: [
-                          const Text('Gagal memuat destinasi'),
-                          const SizedBox(height: 8),
-                          Text(
-                            _errorMessage!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          TextButton(
-                            onPressed: _fetchDestinations,
-                            child: const Text('Coba lagi'),
-                          ),
+                          _buildSearchBar(),
+                          const SizedBox(height: 16),
+
+                          if (_isLoading)
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
+                                child: CircularProgressIndicator(),
+                              ),
+                            )
+                          else if (_errorMessage != null)
+                            Center(
+                              child: Column(
+                                children: [
+                                  const Text('Gagal memuat destinasi'),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _errorMessage!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  TextButton(
+                                    onPressed: _fetchDestinations,
+                                    child: const Text('Coba lagi'),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (_filteredDestinations.isEmpty)
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
+                                child: Text('Destinasi tidak ditemukan.'),
+                              ),
+                            )
+                          else
+                            Column(
+                              children: [
+                                if (isGrid)
+                                  GridView.builder(
+                                    shrinkWrap: true,
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    itemCount: _paginatedDestinations.length,
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: crossAxisCount,
+                                          crossAxisSpacing: 16,
+                                          mainAxisSpacing: 16,
+                                          mainAxisExtent: 465,
+                                        ),
+                                    itemBuilder: (context, index) {
+                                      final dest =
+                                          _paginatedDestinations[index];
+                                      return _buildDestinationCard(
+                                        context: context,
+                                        data: dest,
+                                        isGrid: true,
+                                        onItineraryPressed: () {
+                                          // Logika itinerary tetap di sini.
+                                        },
+                                      );
+                                    },
+                                  )
+                                else
+                                  ..._paginatedDestinations.map(
+                                    (dest) => _buildDestinationCard(
+                                      context: context,
+                                      data: dest,
+                                      isGrid: false,
+                                      onItineraryPressed: () {
+                                        // Logika itinerary tetap di sini.
+                                      },
+                                    ),
+                                  ),
+                                _buildPagination(),
+                              ],
+                            ),
+
+                          const SizedBox(height: 16),
+                          _buildAiPlannerBanner(),
+                          const SizedBox(height: 24),
                         ],
                       ),
-                    )
-                  else if (_filteredDestinations.isEmpty)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('Destinasi tidak ditemukan.'),
-                      ),
-                    )
-                  else
-                    Column(
-                      children: [
-                        ..._paginatedDestinations.map(
-                          (dest) => _buildDestinationCard(
-                            context: context,
-                            data: dest,
-                            onItineraryPressed: () {
-                              // Logika itinerary tetap di sini.
-                            },
-                          ),
-                        ),
-                        _buildPagination(),
-                      ],
                     ),
-
-                  const SizedBox(height: 16),
-                  _buildAiPlannerBanner(),
-                  const SizedBox(height: 24),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
   }
-
-  // =========================================================
-  // PAGINATION UI
-  // =========================================================
 
   // =========================================================
   // PAGINATION UI
@@ -570,7 +605,7 @@ class _ExploreTabsState extends State<ExploreTabs> {
     final safePage = _currentPage.clamp(1, totalPages);
 
     return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 24),
+      padding: const EdgeInsets.only(top: 16, bottom: 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -580,7 +615,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // First Page («)
                 _buildPageNavButton(
                   icon: Icons.keyboard_double_arrow_left_rounded,
                   tooltip: 'Halaman pertama',
@@ -588,8 +622,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
                   onTap: () => _goToPage(1),
                 ),
                 const SizedBox(width: 6),
-
-                // Previous Page (<)
                 _buildPageNavButton(
                   icon: Icons.chevron_left_rounded,
                   tooltip: 'Halaman sebelumnya',
@@ -597,12 +629,8 @@ class _ExploreTabsState extends State<ExploreTabs> {
                   onTap: () => _goToPage(safePage - 1),
                 ),
                 const SizedBox(width: 8),
-
-                // Active Current Page Box
                 _buildPageNumberBox(label: '$safePage', isActive: true),
                 const SizedBox(width: 8),
-
-                // "of"
                 const ManropeFont(
                   'of',
                   style: TextStyle(
@@ -612,16 +640,12 @@ class _ExploreTabsState extends State<ExploreTabs> {
                   ),
                 ),
                 const SizedBox(width: 8),
-
-                // Total Pages Box (klik untuk ke halaman terakhir)
                 _buildPageNumberBox(
                   label: '$totalPages',
                   isActive: false,
                   onTap: () => _goToPage(totalPages),
                 ),
                 const SizedBox(width: 8),
-
-                // Next Page (>)
                 _buildPageNavButton(
                   icon: Icons.chevron_right_rounded,
                   tooltip: 'Halaman berikutnya',
@@ -629,8 +653,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
                   onTap: () => _goToPage(safePage + 1),
                 ),
                 const SizedBox(width: 6),
-
-                // Last Page (»)
                 _buildPageNavButton(
                   icon: Icons.keyboard_double_arrow_right_rounded,
                   tooltip: 'Halaman terakhir',
@@ -834,7 +856,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
   // =========================================================
   // AI BANNER
-  // Desain dipertahankan.
   // =========================================================
 
   Widget _buildAiPlannerBanner() {
@@ -879,13 +900,13 @@ class _ExploreTabsState extends State<ExploreTabs> {
 
   // =========================================================
   // DESTINATION CARD
-  // Struktur desain card dipertahankan.
   // =========================================================
 
   Widget _buildDestinationCard({
     required BuildContext context,
     required DestinationItem data,
     VoidCallback? onItineraryPressed,
+    bool isGrid = false,
   }) {
     final String jenis = data['jenis_data']?.toString() ?? 'wisata';
 
@@ -939,8 +960,136 @@ class _ExploreTabsState extends State<ExploreTabs> {
     final String tag = data['tag']?.toString() ?? '';
     final String rating = data['rating']?.toString() ?? '-';
 
+    Widget buildCardContent() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ManropeFont(
+            title,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+              height: 1.3,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              const Icon(
+                Icons.location_on_outlined,
+                size: 17,
+                color: AppColors.textSecondary,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: ManropeFont(
+                  location,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (isGrid)
+            Expanded(
+              child: ManropeFont(
+                description.isNotEmpty
+                    ? description
+                    : 'Informasi deskripsi belum tersedia.',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  height: 1.5,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            )
+          else
+            ManropeFont(
+              description.isNotEmpty
+                  ? description
+                  : 'Informasi deskripsi belum tersedia.',
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.6,
+              ),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          const SizedBox(height: 12),
+          Divider(height: 1, thickness: 0.8, color: AppColors.border),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.confirmation_number_outlined,
+                  size: 19,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ManropeFont(
+                      jenis == 'restoran'
+                          ? 'Harga rata-rata'
+                          : (jenis == 'hotel'
+                                ? 'Tarif menginap'
+                                : 'Harga tiket'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    ManropeFont(
+                      priceText,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: priceText == 'Gratis'
+                            ? Colors.green.shade700
+                            : AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.arrow_forward_rounded,
+                size: 20,
+                color: AppColors.primary,
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 20),
+      margin: isGrid ? EdgeInsets.zero : const EdgeInsets.only(bottom: 20),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
@@ -1007,7 +1156,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
                             ),
                           ),
                   ),
-
                   Positioned(
                     left: 0,
                     right: 0,
@@ -1028,7 +1176,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
                       ),
                     ),
                   ),
-
                   if (tag.isNotEmpty)
                     Positioned(
                       top: 12,
@@ -1052,7 +1199,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
                         ),
                       ),
                     ),
-
                   Positioned(
                     top: 12,
                     right: 12,
@@ -1075,7 +1221,6 @@ class _ExploreTabsState extends State<ExploreTabs> {
                       ),
                     ),
                   ),
-
                   Positioned(
                     bottom: 12,
                     right: 12,
@@ -1111,131 +1256,18 @@ class _ExploreTabsState extends State<ExploreTabs> {
                   ),
                 ],
               ),
-
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ManropeFont(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                        height: 1.3,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-
-                    const SizedBox(height: 9),
-
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.location_on_outlined,
-                          size: 17,
-                          color: AppColors.textSecondary,
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: ManropeFont(
-                            location,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    ManropeFont(
-                      description.isNotEmpty
-                          ? description
-                          : 'Informasi deskripsi belum tersedia.',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                        height: 1.6,
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-
-                    const SizedBox(height: 15),
-
-                    Divider(height: 1, thickness: 0.8, color: AppColors.border),
-
-                    const SizedBox(height: 13),
-
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(9),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.confirmation_number_outlined,
-                            size: 19,
-                            color: AppColors.primary,
-                          ),
-                        ),
-
-                        const SizedBox(width: 10),
-
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              ManropeFont(
-                                jenis == 'restoran'
-                                    ? 'Harga rata-rata'
-                                    : (jenis == 'hotel'
-                                          ? 'Tarif menginap'
-                                          : 'Harga tiket'),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              ManropeFont(
-                                priceText,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: priceText == 'Gratis'
-                                      ? Colors.green.shade700
-                                      : AppColors.textPrimary,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(width: 8),
-
-                        const Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 20,
-                          color: AppColors.primary,
-                        ),
-                      ],
-                    ),
-                  ],
+              if (isGrid)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+                    child: buildCardContent(),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+                  child: buildCardContent(),
                 ),
-              ),
             ],
           ),
         ),

@@ -48,31 +48,49 @@ class PlaceModel {
         ? rawLng.toDouble()
         : double.tryParse(rawLng?.toString() ?? '') ?? 0.0;
 
+    // Nama tempat sesuai struktur RAW JSON masing-masing endpoint
     final rawName =
-        (json['short_name'] ?? json['name'] ?? json['display_name'] ?? '')
+        (json['nama_wisata'] ??
+                json['nama_restoran'] ??
+                json['nama_penginapan'] ??
+                json['name'] ??
+                json['short_name'] ??
+                '')
             .toString()
             .trim();
-    final rawDisplay =
-        (json['display_name'] ?? json['address'] ?? rawName).toString().trim();
 
-    final coordFallback =
-        '${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}';
-    final resolvedDisplay = rawDisplay.isNotEmpty ? rawDisplay : coordFallback;
+    // Alamat detail sesuai struktur RAW JSON masing-masing endpoint
+    final rawAddress =
+        (json['alamat_detail_wisata'] ??
+                json['alamat_detail_restoran'] ??
+                json['alamat_detail_penginapan'] ??
+                json['alamat'] ??
+                json['address'] ??
+                json['display_name'] ??
+                '')
+            .toString()
+            .trim();
+
+    // Ambil nama kecamatan sebagai fallback jika alamat detail kosong
+    final kecamatan = (json['kecamatan'] is Map)
+        ? (json['kecamatan']['nama_kecamatan'] ?? '').toString().trim()
+        : (json['nama_kecamatan'] ?? '').toString().trim();
+
     final resolvedShort = rawName.isNotEmpty
-        ? (rawName.contains(',') ? _extractShortName(rawName) : rawName)
-        : _extractShortName(resolvedDisplay);
+        ? rawName
+        : (rawAddress.isNotEmpty ? _extractShortName(rawAddress) : 'Lokasi');
+
+    final resolvedDisplay = rawAddress.isNotEmpty
+        ? rawAddress
+        : (kecamatan.isNotEmpty ? kecamatan : resolvedShort);
 
     final rawType = (json['type'] ?? '').toString().trim().toLowerCase();
-    final resolvedType =
-        (rawType.isEmpty || rawType == 'osm' || rawType == 'nominatim')
-            ? 'smarttrip'
-            : rawType;
 
     return PlaceModel(
       displayName: resolvedDisplay,
       shortName: resolvedShort,
       latLng: LatLng(lat, lng),
-      type: resolvedType,
+      type: rawType.isNotEmpty ? rawType : 'wisata',
       icon: json['icon'] as String?,
     );
   }
@@ -80,7 +98,7 @@ class PlaceModel {
   static String _extractShortName(String displayName) {
     final parts = displayName.split(',');
     return parts.length >= 2
-        ? '${parts[0].trim()},${parts[1].trim()}'
+        ? '${parts[0].trim()}, ${parts[1].trim()}'
         : parts[0].trim();
   }
 }
