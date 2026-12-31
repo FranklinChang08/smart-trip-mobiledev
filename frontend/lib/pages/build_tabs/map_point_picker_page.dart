@@ -100,34 +100,29 @@ class _MapLocationPickerPageState extends ConsumerState<MapLocationPickerPage> {
             (address?['suburb'] as String?) ??
             (address?['city'] as String?) ??
             (displayName?.split(',').first.trim()) ??
-            _formatCoordString(point);
+            'Titik lokasi terpilih';
 
         setState(() {
           _resolvedTitle = shortName.isNotEmpty
               ? shortName
-              : _formatCoordString(point);
+              : 'Titik lokasi terpilih';
           _resolvedSubtitle = displayName?.isNotEmpty == true
               ? displayName
-              : _formatCoordString(point);
+              : 'Lokasi yang dipilih dari peta';
           _isResolvingAddress = false;
         });
         return;
       }
     } on DioException {
-      // Fallback ke koordinat bila gagal
+      // Fallback bersih tanpa menampilkan koordinat mentah
     }
 
     if (!mounted) return;
     setState(() {
-      _resolvedTitle = _formatCoordString(point);
-      _resolvedSubtitle =
-          'Latitude: ${point.latitude.toStringAsFixed(6)}, Longitude:${point.longitude.toStringAsFixed(6)}';
+      _resolvedTitle = 'Titik lokasi terpilih';
+      _resolvedSubtitle = 'Lokasi yang dipilih dari peta';
       _isResolvingAddress = false;
     });
-  }
-
-  String _formatCoordString(LatLng point) {
-    return '${point.latitude.toStringAsFixed(6)},${point.longitude.toStringAsFixed(6)}';
   }
 
   void _centerToUserLocation() {
@@ -139,15 +134,11 @@ class _MapLocationPickerPageState extends ConsumerState<MapLocationPickerPage> {
   }
 
   void _confirmSelection() {
-    final lat = _currentCenter.latitude;
-    final lng = _currentCenter.longitude;
-    final coordText = '${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}';
-
     final place = PlaceModel(
-      shortName: _resolvedTitle ?? coordText,
-      displayName: _resolvedSubtitle ?? 'Koordinat $coordText',
-      latLng: LatLng(lat, lng),
-      type: 'map_picker',
+      shortName: _resolvedTitle ?? 'Titik lokasi terpilih',
+      displayName: _resolvedSubtitle ?? 'Lokasi yang dipilih dari peta',
+      latLng: LatLng(_currentCenter.latitude, _currentCenter.longitude),
+      type: 'osm',
     );
 
     Navigator.of(context).pop<PlaceModel>(place);
@@ -191,198 +182,228 @@ class _MapLocationPickerPageState extends ConsumerState<MapLocationPickerPage> {
           ],
         ),
       ),
-      body: Stack(
-        children: [
-          FlutterMap(
-            mapController: _pickerController,
-            options: MapOptions(
-              initialCenter: _currentCenter,
-              initialZoom: AppConstants.defaultZoom,
-              onMapReady: () {
-                _mapReady = true;
-              },
-              onPositionChanged: (camera, hasGesture) {
-                final center = camera.center;
-                if (center.latitude == _currentCenter.latitude &&
-                    center.longitude == _currentCenter.longitude) {
-                  return;
-                }
-                _currentCenter = center;
-                if (hasGesture) {
-                  _scheduleReverseGeocode(center);
-                }
-              },
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-            ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final bool isWide = constraints.maxWidth >= 600;
+
+          return Stack(
             children: [
-              TileLayer(
-                maxZoom: 19,
-                urlTemplate: isSatellite
-                    ? AppConstants.satelliteTileUrl
-                    : AppConstants.osmTileUrl,
-                userAgentPackageName: 'com.example.osm_flutter_map',
-              ),
-            ],
-          ),
-          IgnorePointer(
-            child: Center(
-              child: Transform.translate(
-                offset: const Offset(0, -18),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF111827),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withAlpha(35),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: Text(
-                        _targetSlotLabel,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Icon(Icons.location_pin, size: 42, color: _goGreen),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (userPos != null)
-            Positioned(
-              right: 16,
-              bottom: 215,
-              child: Material(
-                elevation: 4,
-                shape: const CircleBorder(),
-                color: Colors.white,
-                child: IconButton(
-                  tooltip: 'Ke lokasi saya',
-                  icon: const Icon(Icons.my_location_rounded, color: _goGreen),
-                  onPressed: _centerToUserLocation,
-                ),
-              ),
-            ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(22),
+              FlutterMap(
+                mapController: _pickerController,
+                options: MapOptions(
+                  initialCenter: _currentCenter,
+                  initialZoom: AppConstants.defaultZoom,
+                  onMapReady: () {
+                    _mapReady = true;
+                  },
+                  onPositionChanged: (camera, hasGesture) {
+                    final center = camera.center;
+                    if (center.latitude == _currentCenter.latitude &&
+                        center.longitude == _currentCenter.longitude) {
+                      return;
+                    }
+                    _currentCenter = center;
+                    if (hasGesture) {
+                      _scheduleReverseGeocode(center);
+                    }
+                  },
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(24),
-                      blurRadius: 16,
-                      offset: const Offset(0, -4),
-                    ),
-                  ],
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                children: [
+                  TileLayer(
+                    maxZoom: 19,
+                    urlTemplate: isSatellite
+                        ? AppConstants.satelliteTileUrl
+                        : AppConstants.osmTileUrl,
+                    userAgentPackageName: 'com.example.osm_flutter_map',
+                  ),
+                ],
+              ),
+              IgnorePointer(
+                child: Center(
+                  child: Transform.translate(
+                    offset: const Offset(0, -18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          width: 36,
-                          height: 36,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: _goGreen.withAlpha(20),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.place_rounded,
-                            color: _goGreen,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _isResolvingAddress
-                                    ? 'Mencari nama lokasi...'
-                                    : (_resolvedTitle ??
-                                          _formatCoordString(_currentCenter)),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF111827),
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _resolvedSubtitle ??
-                                    _formatCoordString(_currentCenter),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.black54,
-                                ),
+                            color: const Color(0xFF111827),
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.14),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
                               ),
                             ],
                           ),
+                          child: Text(
+                            _targetSlotLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Icon(
+                          Icons.location_pin,
+                          size: 42,
+                          color: _goGreen,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: _confirmSelection,
-                        icon: const Icon(Icons.check_circle_outline_rounded),
-                        label: const Text(
-                          'Konfirmasi Lokasi',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
+                  ),
+                ),
+              ),
+              if (userPos != null)
+                Positioned(
+                  right: isWide ? 24 : 16,
+                  bottom: isWide ? 220 : 215,
+                  child: Material(
+                    elevation: 4,
+                    shape: const CircleBorder(),
+                    color: Colors.white,
+                    child: IconButton(
+                      tooltip: 'Ke lokasi saya',
+                      icon: const Icon(
+                        Icons.my_location_rounded,
+                        color: _goGreen,
+                      ),
+                      onPressed: _centerToUserLocation,
+                    ),
+                  ),
+                ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: isWide ? 16 : 0,
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: isWide ? 640 : double.infinity,
+                      ),
+                      child: Container(
+                        margin: EdgeInsets.symmetric(
+                          horizontal: isWide ? 16 : 0,
                         ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _goGreen,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: isWide
+                              ? BorderRadius.circular(22)
+                              : const BorderRadius.vertical(
+                                  top: Radius.circular(22),
+                                ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.10),
+                              blurRadius: 16,
+                              offset: const Offset(0, -4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: _goGreen.withValues(alpha: 0.10),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.place_rounded,
+                                    color: _goGreen,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _isResolvingAddress
+                                            ? 'Mencari nama lokasi...'
+                                            : (_resolvedTitle ??
+                                                  'Titik lokasi terpilih'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF111827),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _resolvedSubtitle ??
+                                            'Lokasi yang dipilih dari peta',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.black54,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _confirmSelection,
+                                icon: const Icon(
+                                  Icons.check_circle_outline_rounded,
+                                ),
+                                label: const Text(
+                                  'Konfirmasi Lokasi',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _goGreen,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

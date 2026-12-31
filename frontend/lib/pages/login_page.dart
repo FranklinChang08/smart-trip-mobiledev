@@ -245,53 +245,94 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildAppBar(),
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  children: [
-                    const SizedBox(height: 8),
-                    _buildLogoHero(),
-                    const SizedBox(height: 16),
-                    _buildWelcomeTitle(),
-                    const SizedBox(height: 24),
-                    _buildEmailInput(),
-                    const SizedBox(height: 16),
-                    _buildPasswordInput(),
-                    const SizedBox(height: 12),
-                    _buildRememberAndForgotRow(),
-                    const SizedBox(height: 20),
-                    _buildPrimaryLoginButton(),
-                    const SizedBox(height: 18),
-                    _buildDivider(),
-                    const SizedBox(height: 16),
-                    _buildGoogleButton(),
-                    const SizedBox(height: 12),
-                    _buildGuestButton(),
-                    const SizedBox(height: 24),
-                    _buildRegisterRow(),
-                    const SizedBox(height: 16),
-                  ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isWide = constraints.maxWidth >= 600;
+
+        return Scaffold(
+          backgroundColor: isWide ? const Color(0xFFF8FAFC) : Colors.white,
+          body: SafeArea(
+            child: Column(
+              children: [
+                _buildAppBar(isWide: isWide),
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isWide ? 24 : 0,
+                        vertical: isWide ? 20 : 0,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 460),
+                        child: Container(
+                          width: double.infinity,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isWide ? 32 : 24,
+                            vertical: isWide ? 28 : 8,
+                          ),
+                          decoration: isWide
+                              ? BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: const Color(0xFFE5E7EB),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.04,
+                                      ),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
+                                )
+                              : null,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!isWide) const SizedBox(height: 8),
+                              _buildLogoHero(),
+                              const SizedBox(height: 16),
+                              _buildWelcomeTitle(),
+                              const SizedBox(height: 24),
+                              _buildEmailInput(),
+                              const SizedBox(height: 16),
+                              _buildPasswordInput(),
+                              const SizedBox(height: 12),
+                              _buildRememberAndForgotRow(),
+                              const SizedBox(height: 20),
+                              _buildPrimaryLoginButton(),
+                              const SizedBox(height: 18),
+                              _buildDivider(),
+                              const SizedBox(height: 16),
+                              _buildGoogleButton(),
+                              const SizedBox(height: 12),
+                              _buildGuestButton(),
+                              const SizedBox(height: 24),
+                              _buildRegisterRow(),
+                              if (!isWide) const SizedBox(height: 16),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                _buildSecurityFooter(),
+              ],
             ),
-            _buildSecurityFooter(),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildAppBar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+  Widget _buildAppBar({required bool isWide}) {
+    return Container(
+      color: isWide ? Colors.white : Colors.transparent,
+      padding: EdgeInsets.symmetric(horizontal: isWide ? 16 : 8, vertical: 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [

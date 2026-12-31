@@ -123,7 +123,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     return str;
   }
 
-  /// Mengubah input angka/teks hari tunggal menjadi indeks 1..7 (Senin=1 .. Minggu=7)
   int? _parseSingleDayIndex(dynamic raw) {
     if (raw == null) return null;
     final trimmed = raw.toString().trim().toLowerCase();
@@ -146,20 +145,17 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     return null;
   }
 
-  /// Mengembalikan daftar indeks hari (1..7) yang dicakup oleh sebuah entry jadwal
   List<int> _expandDayRange(int start, int end) {
     if (start == end) return [start];
     if (start < end) {
       return [for (int d = start; d <= end; d++) d];
     }
-    // Wrap-around (misal: Sabtu (6) - Senin (1))
     return [
       for (int d = start; d <= 7; d++) d,
       for (int d = 1; d <= end; d++) d,
     ];
   }
 
-  /// Konversi angka hari (1=Senin .. 7=Minggu, 0=Minggu) atau string rentang angka ke nama hari Indonesia
   String _mapDayName(dynamic rawDay) {
     if (rawDay == null) return '';
     final trimmed = rawDay.toString().trim();
@@ -170,7 +166,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
       return _dayNames[singleIdx]!;
     }
 
-    // Jika berupa rentang angka dalam string (misal: "1-5" atau "1 - 5" atau "6 s/d 7")
     final rangeMatch = RegExp(
       r'^(\d)\s*(?:-|–|—|s/d|sd|sampai|to)\s*(\d)$',
       caseSensitive: false,
@@ -188,7 +183,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     return trimmed;
   }
 
-  /// Menentukan urutan kronologis hari (Senin = 1 ... Minggu = 7) berdasarkan hari awal jadwal
   int _dayOrderRank(String label) {
     final normalized = label.toLowerCase().trim();
     if (normalized.startsWith('senin')) return 1;
@@ -206,7 +200,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     return 99;
   }
 
-  /// Mengelompokkan hari-hari yang kosong (tidak ada di jadwal buka) menjadi entri "Tutup"
   List _buildClosedSchedules(Set<int> openDays) {
     final closedDays = [
       for (int d = 1; d <= 7; d++)
@@ -290,7 +283,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
 
         final destination = Map<String, dynamic>.from(rawData);
 
-        // Deteksi tipe entitas aktual dari response ExploreController@showTitikLokasi
         final bool isHotel =
             _isTitikLokasi &&
             (destination['is_hotel'] == true ||
@@ -301,7 +293,7 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
             (destination['is_hotel'] == false ||
                 destination.containsKey('nama_lokasi'));
 
-        // 1. Ekstraksi Semua Kategori dari relasi `kategoris`
+        // 1. Kategori
         final rawKategoris = destination['kategoris'] is List
             ? destination['kategoris'] as List<dynamic>
             : const <dynamic>[];
@@ -330,7 +322,7 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
           }
         }
 
-        // 2. Ekstraksi Galeri Foto dari relasi `foto_destinasis`
+        // 2. Galeri Foto
         final fotoDestinasis = destination['foto_destinasis'] is List
             ? destination['foto_destinasis'] as List<dynamic>
             : const <dynamic>[];
@@ -363,7 +355,7 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
           isTransport: isTransport,
         );
 
-        // 3. Ekstraksi Fasilitas dari relasi `fasilitas`
+        // 3. Fasilitas
         final rawFasilitas = destination['fasilitas'] is List
             ? destination['fasilitas'] as List<dynamic>
             : const <dynamic>[];
@@ -376,7 +368,7 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
             .where((s) => s.isNotEmpty)
             .toList();
 
-        // 4. Ekstraksi Jam Operasional lengkap dari relasi `jam_operasis` (Wisata & Restoran)
+        // 4. Jam Operasional
         final jamOperasis = destination['jam_operasis'] is List
             ? destination['jam_operasis'] as List<dynamic>
             : const <dynamic>[];
@@ -388,7 +380,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
           final item = jamOperasis[i];
           if (item is! Map) continue;
 
-          // Cek format rentang hari (misal: hari_mulai = 1, hari_selesai = 5 -> Senin - Jumat)
           final rawMulai =
               item['hari_mulai'] ??
               item['hari_awal'] ??
@@ -415,7 +406,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
               openDays.addAll(_expandDayRange(startIdx, endIdx));
             }
           } else {
-            // Cek kolom hari tunggal (baik angka 1..7 maupun teks)
             final rawSingle =
                 item['hari_buka'] ??
                 item['hari'] ??
@@ -429,7 +419,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
             if (mappedSingle.isNotEmpty) {
               hari = mappedSingle;
             } else {
-              // Fallback dinamis jika nama kolom berbeda (mendukung int maupun String)
               final dynamicEntry = item.entries.firstWhere(
                 (e) {
                   final key = e.key.toString().toLowerCase();
@@ -449,7 +438,6 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
               hari = _mapDayName(dynamicEntry.value);
             }
 
-            // Catat hari yang buka ke dalam set `openDays`
             final lowerHari = hari.toLowerCase();
             if (lowerHari.contains('setiap')) {
               coversAllWeek = true;
@@ -481,24 +469,21 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
               'is_closed': 'false',
             });
           } else if (hari.isNotEmpty) {
-            // Jika baris jadwal memang menandai tutup (jam_buka/jam_tutup null)
             schedules.add({'hari': hari, 'jam': 'Tutup', 'is_closed': 'true'});
           }
         }
 
-        // Jika ada data jadwal namun tidak mencakup 7 hari penuh, tambahkan sisa hari sebagai "Tutup"
         if (schedules.isNotEmpty && !coversAllWeek && openDays.isNotEmpty) {
           schedules.addAll(_buildClosedSchedules(openDays));
         }
 
-        // Urutkan jadwal secara kronologis: Senin (1) -> Minggu (7)
         schedules.sort(
           (a, b) =>
               _dayOrderRank(a['hari'] ?? '')
                   .compareTo(_dayOrderRank(b['hari'] ?? '')),
         );
 
-        // 5. Ekstraksi daftar Link Website / Platform dari relasi `link_websites`
+        // 5. Link Website
         final rawLinks = destination['link_websites'] is List
             ? destination['link_websites'] as List<dynamic>
             : (destination['link_website'] is List
@@ -510,8 +495,9 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
           if (item is Map) {
             final linkUrl = (item['link_url'] ?? '').toString().trim();
             if (linkUrl.isNotEmpty) {
-              final platform =
-                  (item['url_from'] ?? 'Website').toString().trim();
+              final platform = (item['url_from'] ?? 'Website')
+                  .toString()
+                  .trim();
               websiteLinks.add({
                 'url_from': platform.isEmpty ? 'Website' : platform,
                 'link_url': linkUrl,
@@ -520,7 +506,7 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
           }
         }
 
-        // 6. Judul, Alamat, Harga, dan Tipe Sesuai Model & Controller
+        // 6. Judul, Alamat, Harga, Tipe
         final String title;
         final String location;
         final String priceLabel;
@@ -695,14 +681,12 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage =
-            'Terjadi kesalahan jaringan atau format data. Periksa koneksi Anda.';
+        _errorMessage = 'Terjadi kesalahan jaringan atau format data. Periksa koneksi Anda.';
         _isLoading = false;
       });
     }
   }
 
-  /// Membuka link website / platform eksternal destinasi (Android & Web)
   Future<void> _openExternalWebsite(String rawUrl) async {
     final trimmed = rawUrl.trim();
     if (trimmed.isEmpty) {
@@ -716,15 +700,13 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
 
     final normalizedUrl =
         trimmed.startsWith('http://') || trimmed.startsWith('https://')
-            ? trimmed
-            : 'https://$trimmed';
+        ? trimmed
+        : 'https://$trimmed';
 
     final uri = Uri.tryParse(normalizedUrl);
     if (uri == null || !uri.hasAuthority) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Format tautan website tidak valid.'),
-        ),
+        const SnackBar(content: Text('Format tautan website tidak valid.')),
       );
       return;
     }
@@ -733,24 +715,15 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
       bool launched = false;
 
       if (kIsWeb) {
-        // Khusus Web (Chrome, Edge, dll.) -> buka di tab baru
         launched = await launchUrl(
           uri,
           mode: LaunchMode.platformDefault,
           webOnlyWindowName: '_blank',
         );
       } else {
-        // Khusus Android / iOS -> buka di aplikasi browser eksternal
-        launched = await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
-        // Fallback jika perangkat tidak mengizinkan externalApplication langsung
+        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
         if (!launched) {
-          launched = await launchUrl(
-            uri,
-            mode: LaunchMode.platformDefault,
-          );
+          launched = await launchUrl(uri, mode: LaunchMode.platformDefault);
         }
       }
 
@@ -763,16 +736,11 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal membuka browser: $e'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal membuka browser: $e')));
     }
   }
 
-  /// Pin lokasi destinasi di MapScreen dan hitung rute dari posisi user
-  /// (menggunakan state lokal MapScreen agar tidak mengotori tab Map utama)
   Future<void> _openInAppMapAndRoute(Map<String, dynamic> data) async {
     final LatLng? coords = data['coords'] as LatLng?;
     if (coords == null) {
@@ -920,13 +888,16 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
     final gallery = (data['gallery'] as List<String>?) ?? const [];
     final facilities = (data['facilities'] as List<String>?) ?? const [];
     final schedules = (data['schedules'] as List?) ?? const [];
-    final websiteLinks =
-        (data['website_links'] as List?) ?? const [];
+    final websiteLinks = (data['website_links'] as List?) ?? const [];
     final LatLng? coords = data['coords'] as LatLng?;
 
-    return Stack(
-      children: [
-        SingleChildScrollView(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isWide = constraints.maxWidth >= 600;
+        final double bannerHeight = isWide ? 380 : 300;
+        final double horizontalPadding = isWide ? 24 : 16;
+
+        return SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -939,11 +910,11 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
                         : null,
                     child: Image.network(
                       data['image'].toString(),
-                      height: 300,
+                      height: bannerHeight,
                       width: double.infinity,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => Container(
-                        height: 300,
+                        height: bannerHeight,
                         color: AppColors.border,
                         child: const Icon(
                           Icons.image_not_supported,
@@ -954,53 +925,58 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
                     ),
                   ),
                   SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          CircleAvatar(
-                            backgroundColor: Colors.black45,
-                            child: IconButton(
-                              icon: const Icon(
-                                Icons.arrow_back,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                              onPressed: () => Navigator.pop(context),
-                            ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1120),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: horizontalPadding,
+                            vertical: 8,
                           ),
-                          CircleAvatar(
-                            backgroundColor: Colors.black45,
-                            child: IconButton(
-                              tooltip: 'Salin info destinasi',
-                              icon: const Icon(
-                                Icons.share,
-                                color: Colors.white,
-                                size: 18,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              CircleAvatar(
+                                backgroundColor: Colors.black45,
+                                child: IconButton(
+                                  icon: const Icon(
+                                    Icons.arrow_back,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => Navigator.pop(context),
+                                ),
                               ),
-                              onPressed: () {
-                                Clipboard.setData(
-                                  ClipboardData(
-                                    text:
-                                        '${data['title']} - ${data['location']}',
+                              CircleAvatar(
+                                backgroundColor: Colors.black45,
+                                child: IconButton(
+                                  tooltip: 'Salin info destinasi',
+                                  icon: const Icon(
+                                    Icons.share,
+                                    color: Colors.white,
+                                    size: 18,
                                   ),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Info lokasi berhasil disalin!',
-                                    ),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                            ),
+                                  onPressed: () {
+                                    Clipboard.setData(
+                                      ClipboardData(
+                                        text:
+                                            '${data['title']} - ${data['location']}',
+                                      ),
+                                    );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Info lokasi berhasil disalin!',
+                                        ),
+                                        duration: Duration(seconds: 2),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -1010,801 +986,827 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
               // 2. Konten Utama
               Transform.translate(
                 offset: const Offset(0, -30),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Header Card: Semua Kategori + Nama + Kecamatan
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withAlpha(20),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: categories
-                                  .map(
-                                    (cat) => Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primary.withAlpha(28),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: ManropeFont(
-                                        cat,
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                            const SizedBox(height: 10),
-                            ManropeFont(
-                              data['title'].toString(),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            ManropeFont(
-                              data['subtitle'].toString(),
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.location_on_outlined,
-                                  color: AppColors.primary,
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: ManropeFont(
-                                    'Kec. ${data['kecamatan']}',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: horizontalPadding,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Header Card: Semua Kategori + Nama + Kecamatan
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withAlpha(20),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
                                 ),
                               ],
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Info Ringkas (Tanpa Parkir — Sesuai Model)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildInfoCard(
-                              Icons.payments_outlined,
-                              data['price_label'].toString(),
-                              data['price_value'].toString(),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildInfoCard(
-                              data['third_card_icon'] as IconData,
-                              data['third_card_label'].toString(),
-                              data['third_card_value'].toString(),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Galeri Foto Destinasi (`foto_destinasis`)
-                      if (gallery.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: _cardDecoration(),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const ManropeFont(
-                                    'Galeri Destinasi',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  ManropeFont(
-                                    '${gallery.length} Foto',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.secondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              SizedBox(
-                                height: 96,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: gallery.length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(width: 10),
-                                  itemBuilder: (context, index) {
-                                    return GestureDetector(
-                                      onTap: () =>
-                                          _openGalleryPreview(gallery, index),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Image.network(
-                                          gallery[index],
-                                          width: 132,
-                                          height: 96,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, _, _) => Container(
-                                            width: 132,
-                                            height: 96,
-                                            color: AppColors.border,
-                                            child: const Icon(
-                                              Icons.broken_image,
-                                              size: 24,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: categories
+                                      .map(
+                                        (cat) => Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primary.withAlpha(
+                                              28,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
+                                          ),
+                                          child: ManropeFont(
+                                            cat,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primary,
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    );
-                                  },
+                                      )
+                                      .toList(),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // Jam Operasional (`jam_operasis` - untuk Wisata & Restoran)
-                      if (hasScheduleFeature) ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: _cardDecoration(),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                children: [
-                                  Icon(
-                                    Icons.access_time_rounded,
-                                    color: AppColors.primary,
-                                    size: 19,
+                                const SizedBox(height: 10),
+                                ManropeFont(
+                                  data['title'].toString(),
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
                                   ),
-                                  SizedBox(width: 8),
-                                  ManropeFont(
-                                    'Jam Operasional',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              if (schedules.isEmpty)
-                                const ManropeFont(
-                                  'Informasi jam operasional belum tersedia.',
-                                  style: TextStyle(
-                                    fontSize: 13,
+                                ),
+                                const SizedBox(height: 4),
+                                ManropeFont(
+                                  data['subtitle'].toString(),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
                                     color: AppColors.textSecondary,
                                   ),
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.location_on_outlined,
+                                      color: AppColors.primary,
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: ManropeFont(
+                                        'Kec. ${data['kecamatan']}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Info Ringkas
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildInfoCard(
+                                  Icons.payments_outlined,
+                                  data['price_label'].toString(),
+                                  data['price_value'].toString(),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _buildInfoCard(
+                                  data['third_card_icon'] as IconData,
+                                  data['third_card_label'].toString(),
+                                  data['third_card_value'].toString(),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+
+                          // =====================================================
+                          // 2x2: GALERI DESTINASI & JAM OPERASIONAL
+                          // =====================================================
+                          if (gallery.isNotEmpty || hasScheduleFeature) ...[
+                            if (isWide &&
+                                gallery.isNotEmpty &&
+                                hasScheduleFeature)
+                              if (isWide &&
+                                  gallery.isNotEmpty &&
+                                  hasScheduleFeature)
+                                IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: _buildGalleryCard(gallery),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        child: _buildScheduleCard(schedules),
+                                      ),
+                                    ],
+                                  ),
                                 )
-                              else
-                                Column(
-                                  children: schedules.map((s) {
-                                    final isClosed = s['is_closed'] == 'true';
-                                    return Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: ManropeFont(
-                                              s['hari'] ?? 'Setiap Hari',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                color: isClosed
-                                                    ? AppColors.textSecondary
-                                                    : AppColors.textPrimary,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 4,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: isClosed
-                                                  ? AppColors.errorRed
-                                                        .withAlpha(20)
-                                                  : AppColors.background,
+                              else ...[
+                                if (gallery.isNotEmpty) ...[
+                                  _buildGalleryCard(gallery),
+                                  if (hasScheduleFeature)
+                                    const SizedBox(height: 16),
+                                ],
+                                if (hasScheduleFeature)
+                                  _buildScheduleCard(schedules),
+                              ],
+                            const SizedBox(height: 16),
+                          ],
+
+                          // Deskripsi Lengkap
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: _cardDecoration(),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ManropeFont(
+                                  data['about_title'].toString(),
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                ManropeFont(
+                                  data['description'].toString(),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    color: AppColors.textSecondary,
+                                    height: 1.55,
+                                  ),
+                                ),
+                                if (categories.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  const ManropeFont(
+                                    'KATEGORI DESTINASI',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: categories
+                                        .map(
+                                          (cat) => Chip(
+                                            backgroundColor:
+                                                AppColors.background,
+                                            shape: RoundedRectangleBorder(
                                               borderRadius:
                                                   BorderRadius.circular(8),
-                                              border: Border.all(
-                                                color: isClosed
-                                                    ? AppColors.errorRed
-                                                          .withAlpha(80)
-                                                    : AppColors.border,
+                                              side: const BorderSide(
+                                                color: AppColors.border,
                                               ),
                                             ),
-                                            child: ManropeFont(
-                                              s['jam'] ?? '-',
-                                              style: TextStyle(
+                                            label: ManropeFont(
+                                              cat,
+                                              style: const TextStyle(
                                                 fontSize: 12,
-                                                fontWeight: FontWeight.w700,
-                                                color: isClosed
-                                                    ? AppColors.errorRed
-                                                    : AppColors.primary,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.textPrimary,
                                               ),
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // Deskripsi Lengkap
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: _cardDecoration(),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ManropeFont(
-                              data['about_title'].toString(),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            ManropeFont(
-                              data['description'].toString(),
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                color: AppColors.textSecondary,
-                                height: 1.55,
-                              ),
-                            ),
-                            if (categories.isNotEmpty) ...[
-                              const SizedBox(height: 14),
-                              const ManropeFont(
-                                'KATEGORI DESTINASI',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: categories
-                                    .map(
-                                      (cat) => Chip(
-                                        backgroundColor: AppColors.background,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                          side: const BorderSide(
-                                            color: AppColors.border,
-                                          ),
-                                        ),
-                                        label: ManropeFont(
-                                          cat,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    )
-                                    .toList(),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Fasilitas (`fasilitas` - tampil jika tersedia dari API)
-                      if (facilities.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: _cardDecoration(),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const ManropeFont(
-                                    'Fasilitas Tersedia',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  ManropeFont(
-                                    '${facilities.length} Fasilitas',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.secondary,
-                                    ),
+                                        )
+                                        .toList(),
                                   ),
                                 ],
-                              ),
-                              const SizedBox(height: 12),
-                              GridView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 2,
-                                      mainAxisSpacing: 8,
-                                      crossAxisSpacing: 8,
-                                      childAspectRatio: 3.4,
-                                    ),
-                                itemCount: facilities.length,
-                                itemBuilder: (context, index) {
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.background,
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: AppColors.border,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.check_circle_outline,
-                                          size: 16,
-                                          color: AppColors.primary,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: ManropeFont(
-                                            facilities[index],
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.textPrimary,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+                          const SizedBox(height: 16),
 
-                      // Informasi & Website Resmi (`link_websites` - sebelum Lokasi & Navigasi)
-                      if (websiteLinks.isNotEmpty) ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: _cardDecoration(),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                          // Fasilitas (2 kolom mobile, 3 kolom tablet/desktop)
+                          if (facilities.isNotEmpty) ...[
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: _cardDecoration(),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Row(
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Icon(
-                                        Icons.language_rounded,
-                                        color: AppColors.primary,
-                                        size: 19,
-                                      ),
-                                      SizedBox(width: 8),
-                                      ManropeFont(
-                                        'Informasi & Website Resmi',
+                                      const ManropeFont(
+                                        'Fasilitas Tersedia',
                                         style: TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
+                                      ManropeFont(
+                                        '${facilities.length} Fasilitas',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.secondary,
+                                        ),
+                                      ),
                                     ],
                                   ),
-                                  ManropeFont(
-                                    '${websiteLinks.length} Tautan',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.secondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              const ManropeFont(
-                                'Kunjungi website atau platform resmi untuk informasi tambahan destinasi ini.',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppColors.textSecondary,
-                                  height: 1.45,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Column(
-                                children: websiteLinks.map((link) {
-                                  final platform =
-                                      link['url_from'] ?? 'Website';
-                                  final url = link['link_url'] ?? '';
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(10),
-                                      onTap: () => _openExternalWebsite(url),
-                                      child: Container(
+                                  const SizedBox(height: 12),
+                                  GridView.builder(
+                                    shrinkWrap: true,
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: isWide ? 3 : 2,
+                                          mainAxisSpacing: 8,
+                                          crossAxisSpacing: 8,
+                                          mainAxisExtent: 44,
+                                        ),
+                                    itemCount: facilities.length,
+                                    itemBuilder: (context, index) {
+                                      return Container(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 10,
+                                          horizontal: 10,
                                         ),
                                         decoration: BoxDecoration(
                                           color: AppColors.background,
-                                          borderRadius:
-                                              BorderRadius.circular(10),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                           border: Border.all(
                                             color: AppColors.border,
                                           ),
                                         ),
                                         child: Row(
                                           children: [
-                                            Container(
-                                              width: 34,
-                                              height: 34,
-                                              decoration: BoxDecoration(
-                                                color: AppColors.secondary
-                                                    .withAlpha(24),
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                              ),
-                                              child: Icon(
-                                                _platformIcon(platform),
-                                                size: 18,
-                                                color: AppColors.secondary,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  ManropeFont(
-                                                    platform,
-                                                    style: const TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color:
-                                                          AppColors.textPrimary,
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                  const SizedBox(height: 2),
-                                                  ManropeFont(
-                                                    url,
-                                                    style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      color: AppColors
-                                                          .textSecondary,
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ],
-                                              ),
+                                            const Icon(
+                                              Icons.check_circle_outline,
+                                              size: 16,
+                                              color: AppColors.primary,
                                             ),
                                             const SizedBox(width: 8),
-                                            const Icon(
-                                              Icons.open_in_new_rounded,
-                                              size: 18,
-                                              color: AppColors.secondary,
+                                            Expanded(
+                                              child: ManropeFont(
+                                                facilities[index],
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color: AppColors.textPrimary,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
                                             ),
                                           ],
                                         ),
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // Lokasi & Navigasi (Mini Map OSM + Tombol Buka Peta & Rute)
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: _cardDecoration(),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const ManropeFont(
-                                  'Lokasi & Navigasi',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                GestureDetector(
-                                  onTap: () => _openInAppMapAndRoute(data),
-                                  child: const ManropeFont(
-                                    'Lihat Rute →',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.secondary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: SizedBox(
-                                height: 170,
-                                width: double.infinity,
-                                child: coords != null
-                                    ? Stack(
-                                        children: [
-                                          FlutterMap(
-                                            key: ValueKey(
-                                              'detail_map_${data['id']}',
-                                            ),
-                                            options: MapOptions(
-                                              initialCenter: coords,
-                                              initialZoom: 15.0,
-                                              interactionOptions:
-                                                  const InteractionOptions(
-                                                    flags:
-                                                        InteractiveFlag
-                                                            .pinchZoom |
-                                                        InteractiveFlag.drag,
-                                                  ),
-                                              onTap: (_, _) =>
-                                                  _openInAppMapAndRoute(data),
-                                            ),
-                                            children: [
-                                              TileLayer(
-                                                urlTemplate:
-                                                    AppConstants.osmTileUrl,
-                                                userAgentPackageName:
-                                                    'com.example.osm_flutter_map',
-                                              ),
-                                              MarkerLayer(
-                                                markers: [
-                                                  Marker(
-                                                    point: coords,
-                                                    width: 44,
-                                                    height: 44,
-                                                    child: Container(
-                                                      decoration: BoxDecoration(
-                                                        color:
-                                                            AppColors.primary,
-                                                        shape: BoxShape.circle,
-                                                        border: Border.all(
-                                                          color: Colors.white,
-                                                          width: 2.5,
-                                                        ),
-                                                        boxShadow: [
-                                                          BoxShadow(
-                                                            color: Colors.black
-                                                                .withAlpha(60),
-                                                            blurRadius: 6,
-                                                          ),
-                                                        ],
-                                                      ),
-                                                      child: Icon(
-                                                        data['map_pin_icon']
-                                                            as IconData,
-                                                        color: Colors.white,
-                                                        size: 22,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      )
-                                    : Container(
-                                        color: AppColors.border,
-                                        child: const Center(
-                                          child: Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Icon(
-                                                Icons.location_off_outlined,
-                                                size: 32,
-                                                color: AppColors.textSecondary,
-                                              ),
-                                              SizedBox(height: 6),
-                                              ManropeFont(
-                                                'Koordinat peta belum tersedia',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color:
-                                                      AppColors.textSecondary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            ManropeFont(
-                              data['location'].toString(),
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppColors.textSecondary,
-                                height: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.primary,
-                                      foregroundColor: Colors.white,
-                                      elevation: 0,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                    onPressed: () =>
-                                        _openInAppMapAndRoute(data),
-                                    icon: const Icon(
-                                      Icons.navigation,
-                                      size: 16,
-                                      color: Colors.white,
-                                    ),
-                                    label: const ManropeFont(
-                                      'Buka Peta',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(
-                                        color: AppColors.border,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                    onPressed: () {
-                                      Clipboard.setData(
-                                        ClipboardData(
-                                          text: data['location'].toString(),
-                                        ),
                                       );
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'Alamat berhasil disalin ke clipboard!',
-                                              ),
-                                              duration: Duration(seconds: 2),
-                                            ),
-                                          );
                                     },
-                                    icon: const Icon(
-                                      Icons.copy,
-                                      size: 16,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                    label: const ManropeFont(
-                                      'Salin Alamat',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
+                            const SizedBox(height: 16),
                           ],
-                        ),
+
+                          // =====================================================
+                          // 2x2: INFORMASI & WEBSITE RESMI & LOKASI & NAVIGASI
+                          // =====================================================
+                          if (isWide && websiteLinks.isNotEmpty)
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _buildWebsiteLinksCard(websiteLinks),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: _buildLocationCard(data, coords),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else ...[
+                            if (websiteLinks.isNotEmpty) ...[
+                              _buildWebsiteLinksCard(websiteLinks),
+                              const SizedBox(height: 16),
+                            ],
+                            _buildLocationCard(data, coords),
+                          ],
+                          const SizedBox(height: 24),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-        ),
-      ],
+        );
+      },
+    );
+  }
+
+  // =========================================================
+  // CARD BUILDERS
+  // =========================================================
+
+  Widget _buildGalleryCard(List<String> gallery) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const ManropeFont(
+                'Galeri Destinasi',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              ManropeFont(
+                '${gallery.length} Foto',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.secondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 96,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: gallery.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                return GestureDetector(
+                  onTap: () => _openGalleryPreview(gallery, index),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(
+                      gallery[index],
+                      width: 132,
+                      height: 96,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        width: 132,
+                        height: 96,
+                        color: AppColors.border,
+                        child: const Icon(Icons.broken_image, size: 24),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScheduleCard(List schedules) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.access_time_rounded,
+                color: AppColors.primary,
+                size: 19,
+              ),
+              SizedBox(width: 8),
+              ManropeFont(
+                'Jam Operasional',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (schedules.isEmpty)
+            const ManropeFont(
+              'Informasi jam operasional belum tersedia.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            )
+          else
+            Column(
+              children: schedules.map((s) {
+                final isClosed = s['is_closed'] == 'true';
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: ManropeFont(
+                          s['hari'] ?? 'Setiap Hari',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: isClosed
+                                ? AppColors.textSecondary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isClosed
+                              ? AppColors.errorRed.withAlpha(20)
+                              : AppColors.background,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: isClosed
+                                ? AppColors.errorRed.withAlpha(80)
+                                : AppColors.border,
+                          ),
+                        ),
+                        child: ManropeFont(
+                          s['jam'] ?? '-',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isClosed
+                                ? AppColors.errorRed
+                                : AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWebsiteLinksCard(List websiteLinks) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.language_rounded,
+                      color: AppColors.primary,
+                      size: 19,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: ManropeFont(
+                        'Informasi & Website Resmi',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ManropeFont(
+                '${websiteLinks.length} Tautan',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.secondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const ManropeFont(
+            'Kunjungi website atau platform resmi untuk informasi tambahan destinasi ini.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Column(
+            children: websiteLinks.map((link) {
+              final platform = link['url_from'] ?? 'Website';
+              final url = link['link_url'] ?? '';
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => _openExternalWebsite(url),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.secondary.withAlpha(24),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            _platformIcon(platform),
+                            size: 18,
+                            color: AppColors.secondary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ManropeFont(
+                                platform,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              ManropeFont(
+                                url,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.textSecondary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(
+                          Icons.open_in_new_rounded,
+                          size: 18,
+                          color: AppColors.secondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLocationCard(Map<String, dynamic> data, LatLng? coords) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const ManropeFont(
+                'Lokasi & Navigasi',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              GestureDetector(
+                onTap: () => _openInAppMapAndRoute(data),
+                child: const ManropeFont(
+                  'Lihat Rute →',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.secondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              height: 170,
+              width: double.infinity,
+              child: coords != null
+                  ? FlutterMap(
+                      key: ValueKey('detail_map_${data['id']}'),
+                      options: MapOptions(
+                        initialCenter: coords,
+                        initialZoom: 15.0,
+                        interactionOptions: const InteractionOptions(
+                          flags:
+                              InteractiveFlag.pinchZoom | InteractiveFlag.drag,
+                        ),
+                        onTap: (_, _) => _openInAppMapAndRoute(data),
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate: AppConstants.osmTileUrl,
+                          userAgentPackageName: 'com.example.osm_flutter_map',
+                        ),
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: coords,
+                              width: 44,
+                              height: 44,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2.5,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withAlpha(60),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  data['map_pin_icon'] as IconData,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    )
+                  : Container(
+                      color: AppColors.border,
+                      child: const Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.location_off_outlined,
+                              size: 32,
+                              color: AppColors.textSecondary,
+                            ),
+                            SizedBox(height: 6),
+                            ManropeFont(
+                              'Koordinat peta belum tersedia',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ManropeFont(
+            data['location'].toString(),
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => _openInAppMapAndRoute(data),
+                  icon: const Icon(
+                    Icons.navigation,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                  label: const ManropeFont(
+                    'Buka Peta',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () {
+                    Clipboard.setData(
+                      ClipboardData(text: data['location'].toString()),
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Alamat berhasil disalin ke clipboard!'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.copy,
+                    size: 16,
+                    color: AppColors.textPrimary,
+                  ),
+                  label: const ManropeFont(
+                    'Salin Alamat',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

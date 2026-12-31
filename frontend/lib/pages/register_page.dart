@@ -176,7 +176,8 @@ class _RegisterPageState extends State<RegisterPage> {
       String msg =
           data['message']?.toString() ?? 'Terjadi kesalahan saat pendaftaran.';
       if (msg.contains('SQLSTATE') || msg.contains('2002')) {
-        msg = 'Gagal terhubung ke database. Pastikan database MySQL (Laragon/XAMPP) sudah dijalankan.';
+        msg =
+            'Gagal terhubung ke database. Pastikan database MySQL (Laragon/XAMPP) sudah dijalankan.';
       }
       if (mounted) {
         AppNotification.showError(
@@ -322,64 +323,67 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 4,
-        shadowColor: Colors.black26,
-        surfaceTintColor: Colors.transparent,
-        toolbarHeight: 60,
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isWide = constraints.maxWidth >= 600;
+
+        return Scaffold(
+          backgroundColor: isWide ? const Color(0xFFF8FAFC) : Colors.white,
+          resizeToAvoidBottomInset: false,
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            elevation: isWide ? 1 : 4,
+            shadowColor: Colors.black26,
+            surfaceTintColor: Colors.transparent,
+            toolbarHeight: 60,
+            title: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const SizedBox(width: 8),
                 Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 25,
-                      height: 25,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(100),
-                        image: const DecorationImage(
-                          image: AssetImage('assets/icon_apps.png'),
-                          fit: BoxFit.contain,
-                          alignment: Alignment.topCenter,
+                    const SizedBox(width: 8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 25,
+                          height: 25,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(100),
+                            image: const DecorationImage(
+                              image: AssetImage('assets/icon_apps.png'),
+                              fit: BoxFit.contain,
+                              alignment: Alignment.topCenter,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    BebasNeueFont(
-                      'Smart',
-                      style: const TextStyle(
-                        fontSize: 35,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    BebasNeueFont(
-                      'Trip',
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 35,
-                        fontWeight: FontWeight.w800,
-                      ),
+                        const SizedBox(width: 10),
+                        BebasNeueFont(
+                          'Smart',
+                          style: const TextStyle(
+                            fontSize: 35,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        BebasNeueFont(
+                          'Trip',
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 35,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-            MouseRegion(
-              onEnter: (_) => setState(() => isBellHovered = true),
-              onExit: (_) => setState(() => isBellHovered = false),
-              child: Stack(
-                children: [
-                  IconButton(
+                MouseRegion(
+                  onEnter: (_) => setState(() => isBellHovered = true),
+                  onExit: (_) => setState(() => isBellHovered = false),
+                  child: IconButton(
                     onPressed: () {},
                     icon: Icon(
                       isBellHovered
@@ -387,274 +391,298 @@ class _RegisterPageState extends State<RegisterPage> {
                           : CupertinoIcons.question_circle,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    width: double.infinity,
-                    height: 320,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      image: const DecorationImage(
-                        image: AssetImage('assets/images/banner1.jpeg'),
-                        fit: BoxFit.cover,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Colors.black12,
-                          blurRadius: 10,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    child: Container(
-                      height: 180,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withValues(alpha: 0),
-                            Colors.white.withValues(alpha: 0.5),
-                            Colors.white,
-                          ],
-                          stops: const [0, 0.1, 0.2],
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 10,
-                            offset: Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.end,
+          ),
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isWide ? 24 : 20,
+                  vertical: isWide ? 28 : 20,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
                         children: [
-                          ManropeFont(
-                            "SELAMAT DATANG KEMBALI DI SMARTTRIP",
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 24,
+                          Container(
+                            width: double.infinity,
+                            height: isWide ? 260 : 320,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              image: const DecorationImage(
+                                image: AssetImage('assets/images/banner1.jpeg'),
+                                fit: BoxFit.cover,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.08),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          ManropeFont(
-                            "Masuk untuk melanjutkan perencanaan liburan dan mengakses itinerary Batam Anda.",
+                          Positioned(
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            child: Container(
+                              height: isWide ? 150 : 180,
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.white.withValues(alpha: 0),
+                                    Colors.white.withValues(alpha: 0.5),
+                                    Colors.white,
+                                  ],
+                                  stops: const [0, 0.1, 0.2],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.06),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  ManropeFont(
+                                    "SELAMAT DATANG KEMBALI DI SMARTTRIP",
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: isWide ? 20 : 24,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const ManropeFont(
+                                    "Masuk untuk melanjutkan perencanaan liburan dan mengakses itinerary Batam Anda.",
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 25),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black12,
-                      blurRadius: 10,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    AppTextField(
-                      label: 'Full Name',
-                      hintText: 'Your Full Name',
-                      prefixIcon: Icons.person_2_outlined,
-                      controller: nameController,
-                      errorText: nameError,
-                      onChanged: (_) {
-                        if (nameError != null) setState(() => nameError = null);
-                      },
-                    ),
-                    const SizedBox(height: 25),
-                    AppTextField(
-                      label: 'Alamat Email',
-                      hintText: 'nama@email.com',
-                      prefixIcon: Icons.email_outlined,
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      errorText: emailError,
-                      onChanged: (_) {
-                        if (emailError != null) {
-                          setState(() => emailError = null);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 25),
-                    AppTextField(
-                      label: 'Phone Number',
-                      hintText: '+62 8xx xxxx xxxx',
-                      prefixIcon: Icons.phone_android_outlined,
-                      controller: phoneController,
-                      keyboardType: TextInputType.phone,
-                      errorText: phoneError,
-                      onChanged: (_) {
-                        if (phoneError != null) {
-                          setState(() => phoneError = null);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 25),
-                    AppTextField(
-                      label: 'Kata Sandi',
-                      hintText: 'Minimal 8 karakter',
-                      prefixIcon: Icons.lock_outline,
-                      controller: passwordController,
-                      obscureText: true,
-                      errorText: passwordError,
-                      onChanged: (_) {
-                        if (passwordError != null) {
-                          setState(() => passwordError = null);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 25),
-                    AppTextField(
-                      label: 'Konfirmasi Kata Sandi',
-                      hintText: 'Ulangi kata sandi Anda',
-                      prefixIcon: Icons.shield_outlined,
-                      controller: confirmPasswordController,
-                      obscureText: true,
-                      errorText: confirmPasswordError,
-                      onChanged: (_) {
-                        if (confirmPasswordError != null) {
-                          setState(() => confirmPasswordError = null);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 30),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton(
-                        onPressed: _isLoading ? null : register,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.tertiary,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          elevation: 0,
+                      const SizedBox(height: 24),
+                      Container(
+                        padding: EdgeInsets.all(isWide ? 24 : 16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: isWide
+                              ? Border.all(color: const Color(0xFFE5E7EB))
+                              : null,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
                         ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    Colors.white,
+                        child: Column(
+                          children: [
+                            AppTextField(
+                              label: 'Full Name',
+                              hintText: 'Your Full Name',
+                              prefixIcon: Icons.person_2_outlined,
+                              controller: nameController,
+                              errorText: nameError,
+                              onChanged: (_) {
+                                if (nameError != null) {
+                                  setState(() => nameError = null);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 20),
+                            AppTextField(
+                              label: 'Alamat Email',
+                              hintText: 'nama@email.com',
+                              prefixIcon: Icons.email_outlined,
+                              controller: emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              errorText: emailError,
+                              onChanged: (_) {
+                                if (emailError != null) {
+                                  setState(() => emailError = null);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 20),
+                            AppTextField(
+                              label: 'Phone Number',
+                              hintText: '+62 8xx xxxx xxxx',
+                              prefixIcon: Icons.phone_android_outlined,
+                              controller: phoneController,
+                              keyboardType: TextInputType.phone,
+                              errorText: phoneError,
+                              onChanged: (_) {
+                                if (phoneError != null) {
+                                  setState(() => phoneError = null);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 20),
+                            AppTextField(
+                              label: 'Kata Sandi',
+                              hintText: 'Minimal 8 karakter',
+                              prefixIcon: Icons.lock_outline,
+                              controller: passwordController,
+                              obscureText: true,
+                              errorText: passwordError,
+                              onChanged: (_) {
+                                if (passwordError != null) {
+                                  setState(() => passwordError = null);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 20),
+                            AppTextField(
+                              label: 'Konfirmasi Kata Sandi',
+                              hintText: 'Ulangi kata sandi Anda',
+                              prefixIcon: Icons.shield_outlined,
+                              controller: confirmPasswordController,
+                              obscureText: true,
+                              errorText: confirmPasswordError,
+                              onChanged: (_) {
+                                if (confirmPasswordError != null) {
+                                  setState(() => confirmPasswordError = null);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 28),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 50,
+                              child: ElevatedButton(
+                                onPressed: _isLoading ? null : register,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.tertiary,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
+                                  elevation: 0,
                                 ),
-                              )
-                            : Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  ManropeFont(
-                                    'Buat Akun Wisatawan',
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const Icon(Icons.chevron_right),
-                                ],
+                                child: _isLoading
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                                Colors.white,
+                                              ),
+                                        ),
+                                      )
+                                    : const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          ManropeFont(
+                                            'Buat Akun Wisatawan',
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          Icon(Icons.chevron_right),
+                                        ],
+                                      ),
                               ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 30),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ManropeFont(
-                    'Sudah punya akun SmartTrip? ',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    onEnter: (_) => setState(() => _isHovered = true),
-                    onExit: (_) => setState(() => _isHovered = false),
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(builder: (_) => const LoginPage()),
-                        );
-                      },
-                      child: ManropeFont(
-                        'Masuk Sekarang',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                          decoration: _isHovered
-                              ? TextDecoration.underline
-                              : TextDecoration.none,
-                          decorationColor: AppColors.primary,
-                          decorationThickness: 2.0,
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 30),
-              Row(
-                children: [
-                  const Expanded(child: Divider(color: AppColors.surface)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: ManropeFont(
-                      'ATAU DAFTAR LEBIH CEPAT DENGAN',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ManropeFont(
+                            'Sudah punya akun SmartTrip? ',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            onEnter: (_) => setState(() => _isHovered = true),
+                            onExit: (_) => setState(() => _isHovered = false),
+                            child: GestureDetector(
+                              onTap: () {
+                                Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const LoginPage(),
+                                  ),
+                                );
+                              },
+                              child: ManropeFont(
+                                'Masuk Sekarang',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                  decoration: _isHovered
+                                      ? TextDecoration.underline
+                                      : TextDecoration.none,
+                                  decorationColor: AppColors.primary,
+                                  decorationThickness: 2.0,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Divider(color: AppColors.surface),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: ManropeFont(
+                              'ATAU DAFTAR LEBIH CEPAT DENGAN',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          const Expanded(
+                            child: Divider(color: AppColors.surface),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      _buildGoogleButton(),
+                      const SizedBox(height: 16),
+                    ],
                   ),
-                  const Expanded(child: Divider(color: AppColors.surface)),
-                ],
+                ),
               ),
-              const SizedBox(height: 30),
-              _buildGoogleButton(),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

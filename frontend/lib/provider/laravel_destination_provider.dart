@@ -2,22 +2,89 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/models/place_models.dart';
 import 'package:frontend/provider/search_provider.dart';
+import 'package:frontend/services/api_service.dart';
 
 typedef _JsonMap = Map<String, dynamic>;
 
-/// Dio khusus API backend Laravel SmartTrip saat dijalankan melalui Chrome.
+/// Dio khusus API backend Laravel SmartTrip menggunakan ApiService.baseUrl
 final laravelApiDioProvider = Provider<Dio>((ref) {
   return Dio(
     BaseOptions(
-      baseUrl: 'http://127.0.0.1:8000/api',
+      baseUrl: ApiService.baseUrl,
       connectTimeout: const Duration(seconds: 8),
       receiveTimeout: const Duration(seconds: 8),
-      headers: const {'Accept': 'application/json'},
+      headers: ApiService.headers,
     ),
   );
 });
 
-/// Mengambil hasil pencarian dari 1 route khusus di Laravel: GET /api/route-suggestions?q=...
+/// Helper untuk mengambil data dari satu endpoint lalu menempelkan tipe pastinya
+Future<List<PlaceModel>> _fetchByType({
+  required Dio dio,
+  required String endpoint,
+  required String type,
+  required String query,
+  required CancelToken cancelToken,
+}) async {
+  try {
+    final response = await dio.get<dynamic>(
+      endpoint,
+      queryParameters: {
+        if (query.isNotEmpty) 'q': query,
+        if (query.isNotEmpty) 'search': query,
+        'limit': 5,
+      },
+      cancelToken: cancelToken,
+    );
+
+    final body = response.data;
+    final List<dynamic> rawList;
+    if (body is _JsonMap) {
+      final dataField = body['data'];
+      if (dataField is List<dynamic>) {
+        rawList = dataField;
+      } else if (dataField is _JsonMap && dataField['data'] is List<dynamic>) {
+        // Handle response pagination Laravel: { data: { data: [...] } }
+        rawList = dataField['data'] as List<dynamic>;
+      } else {
+        rawList = const <dynamic>[];
+      }
+    } else if (body is List<dynamic>) {
+      rawList = body;
+    } else {
+      rawList = const <dynamic>[];
+    }
+
+    final items = <PlaceModel>[];
+    for (final element in rawList) {
+      if (element is _JsonMap) {
+        final normalized = Map<String, dynamic>.of(element);
+        normalized['type'] = type;
+        
+        final place = PlaceModel.fromLaravelJson(normalized);
+
+        if (place.latLng.latitude == 0 && place.latLng.longitude == 0) continue;
+
+        // Filter lokal ringan jika backend belum memfilter parameter q/search
+        if (query.isNotEmpty) {
+          final q = query.toLowerCase();
+          final matches =
+              place.shortName.toLowerCase().contains(q) ||
+              place.displayName.toLowerCase().contains(q);
+          if (!matches) continue;
+        }
+
+        items.add(place);
+      }
+    }
+    return items;
+  } on DioException catch (e) {
+    if (CancelToken.isCancel(e)) return const <PlaceModel>[];
+    return const <PlaceModel>[];
+  }
+}
+
+/// Mengambil data dari 4 endpoint ApiService (wisata, restoran, penginapan, titik lokasi)
 final laravelDestinationsProvider = FutureProvider.autoDispose
     .family<List<PlaceModel>, String>((ref, query) async {
       final dio = ref.watch(laravelApiDioProvider);
@@ -30,41 +97,38 @@ final laravelDestinationsProvider = FutureProvider.autoDispose
         }
       });
 
-      try {
-        final response = await dio.get<dynamic>(
-          '/route-suggestions',
-          queryParameters: {if (trimmed.isNotEmpty) 'q': trimmed, 'limit': 8},
+      final results = await Future.wait<List<PlaceModel>>([
+        _fetchByType(
+          dio: dio,
+          endpoint: ApiService.wisataEndpoint,
+          type: 'wisata',
+          query: trimmed,
           cancelToken: cancelToken,
-        );
-        final body = response.data;
-        final List<dynamic> rawList;
-        if (body is _JsonMap) {
-          final dataField = body['data'];
-          rawList = dataField is List<dynamic> ? dataField : const <dynamic>[];
-        } else if (body is List<dynamic>) {
-          rawList = body;
-        } else {
-          rawList = const <dynamic>[];
-        }
+        ),
+        _fetchByType(
+          dio: dio,
+          endpoint: ApiService.restoranEndpoint,
+          type: 'restoran',
+          query: trimmed,
+          cancelToken: cancelToken,
+        ),
+        _fetchByType(
+          dio: dio,
+          endpoint: ApiService.penginapanEndpoint,
+          type: 'penginapan',
+          query: trimmed,
+          cancelToken: cancelToken,
+        ),
+        _fetchByType(
+          dio: dio,
+          endpoint: ApiService.titikLokasiEndpoint,
+          type: 'transportasi',
+          query: trimmed,
+          cancelToken: cancelToken,
+        ),
+      ]);
 
-        final items = <PlaceModel>[];
-        for (final element in rawList) {
-          if (element is _JsonMap) {
-            final normalized = Map<String, dynamic>.of(element);
-            normalized['type'] = 'smarttrip';
-            items.add(PlaceModel.fromLaravelJson(normalized));
-          }
-        }
-
-        return items
-            .where((p) => p.latLng.latitude != 0 || p.latLng.longitude != 0)
-            .toList();
-      } on DioException catch (e) {
-        if (CancelToken.isCancel(e)) {
-          return const <PlaceModel>[];
-        }
-        return const <PlaceModel>[];
-      }
+      return [...results[0], ...results[1], ...results[2], ...results[3]];
     });
 
 /// Mengambil saran lokasi bawaan OpenStreetMap / Nominatim.
@@ -99,7 +163,9 @@ final osmRouteSuggestionsProvider = FutureProvider.autoDispose
         final items = <PlaceModel>[];
         for (final element in data) {
           if (element is _JsonMap) {
-            items.add(PlaceModel.fromJson(element));
+            final normalized = Map<String, dynamic>.of(element);
+            normalized['type'] = 'osm';
+            items.add(PlaceModel.fromJson(normalized));
           }
         }
         return items;

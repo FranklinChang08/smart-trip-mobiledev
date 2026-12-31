@@ -70,7 +70,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       });
     }
 
-    // Bersihkan selectedPlace & multiRouteProvider agar tidak nyangkut saat buka Map lagi
     ref.read(selectedPlaceProvider.notifier).state = null;
     ref.read(multiRouteProvider.notifier).resetAll();
   }
@@ -82,7 +81,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       if (!mounted) return;
 
       if (_isItineraryMode) {
-        // Pastikan bekas rute sebelumnya bersih dulu sebelum memuat rute baru
         _clearAllRoutes(clearItineraryState: false);
 
         if (widget.autoRouteMultiDestination &&
@@ -91,7 +89,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           _loadItineraryMultiRoute(widget.initialWaypoints!);
         }
       } else {
-        // Jika dibuka langsung sebagai tab Map biasa, wajib mulai clean tanpa rute nyangkut
         _clearAllRoutes();
       }
     });
@@ -99,8 +96,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
   @override
   void dispose() {
-    // Saat halaman MapScreen ditutup (misal kembali dari Detail Destinasi / Hari Perjalanan),
-    // bersihkan state global agar tidak nyangkut saat Map dibuka lagi.
     if (_isItineraryMode) {
       Future.microtask(() {
         try {
@@ -156,7 +151,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     await _loadItineraryMultiRoute(waypoints);
   }
 
-  /// Hitung rute OSRM berurutan untuk daftar waypoints (2 titik maupun multi-destinasi Hari Perjalanan)
+  /// Hitung rute OSRM berurutan untuk daftar waypoints
   Future<void> _loadItineraryMultiRoute(List rawWaypoints) async {
     final validPoints = rawWaypoints.where((w) {
       return w['latitude'] is num && w['longitude'] is num;
@@ -266,12 +261,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       ref.read(mapControllerProvider).moveSmooth(points.first, zoom: 15.5);
     } else {
       _initialCentered = true;
+      final isWide = MediaQuery.of(context).size.width >= 600;
       ref
           .read(mapControllerProvider)
           .fitCamera(
             CameraFit.coordinates(
               coordinates: points,
-              padding: const EdgeInsets.fromLTRB(56, 120, 56, 250),
+              padding: isWide
+                  ? const EdgeInsets.fromLTRB(80, 120, 80, 260)
+                  : const EdgeInsets.fromLTRB(56, 120, 56, 250),
             ),
           );
     }
@@ -280,13 +278,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   void _onMapReady() {
     setState(() => _mapReady = true);
 
-    // 1. Jika rute itinerary sudah tersedia
     if (_itineraryPolyline.isNotEmpty) {
       _fitCameraToPoints(_itineraryPolyline);
       return;
     }
 
-    // 2. Jika mode single destination & GPS sudah ada
     final pos = ref.read(locationProvider).position;
     if (widget.targetDestination != null &&
         widget.useCurrentLocationAsStart &&
@@ -296,7 +292,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       return;
     }
 
-    // 3. Logika multiRouteProvider bawaan (maks 5 destinasi)
     final multiState = ref.read(multiRouteProvider);
     final routePoints = <LatLng>[
       ...multiState.polylinePoints,
@@ -334,7 +329,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
 
     if (shouldShowRoute == true && mounted && _mapReady) {
-      // Hapus bekas rute Detail Destinasi / Hari Perjalanan, lalu gunakan hasil rute baru
       setState(() {
         _itineraryPolyline = [];
         _itineraryWaypoints = [];
@@ -431,7 +425,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final multiState = ref.watch(multiRouteProvider);
 
     ref.listen(locationProvider, (prev, next) {
-      // Trigger otomatis mode 1 begitu posisi GPS pengguna berhasil didapatkan
       if (widget.targetDestination != null &&
           widget.useCurrentLocationAsStart &&
           !_didTriggerItineraryRoute &&
@@ -465,312 +458,357 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
-      body: Stack(
-        children: [
-          FlutterMap(
-            key: const ValueKey('main_osm_flutter_map'),
-            mapController: mapController,
-            options: MapOptions(
-              initialCenter: location.position ?? _defaultCenter,
-              initialZoom: AppConstants.defaultZoom,
-              onMapReady: _onMapReady,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-            ),
-            children: [
-              TileLayer(
-                maxZoom: 19,
-                urlTemplate: isSatellite
-                    ? AppConstants.satelliteTileUrl
-                    : AppConstants.osmTileUrl,
-                userAgentPackageName: 'com.example.osm_flutter_map',
-              ),
-              if (activePolyline.isNotEmpty)
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: activePolyline,
-                      strokeWidth: 8,
-                      color: Colors.black.withAlpha(20),
-                    ),
-                    Polyline(
-                      points: activePolyline,
-                      strokeWidth: 5,
-                      color: const Color(0xFF00AA13),
-                      strokeCap: StrokeCap.round,
-                      strokeJoin: StrokeJoin.round,
-                    ),
-                    if (route.status == NavigationStatus.navigating &&
-                        route.currentSegmentIndex > 0)
-                      Polyline(
-                        points: activePolyline
-                            .take(route.currentSegmentIndex)
-                            .toList(),
-                        strokeWidth: 5,
-                        color: const Color(0xFF1565C0),
-                        strokeCap: StrokeCap.round,
-                      ),
-                  ],
-                ),
-              MarkerLayer(
-                markers: [
-                  if (location.position != null)
-                    Marker(
-                      point: location.position!,
-                      width: 50,
-                      height: 50,
-                      child: UserLocationMarker(heading: location.heading ?? 0),
-                    ),
-                  if (!hasMultiRoute &&
-                      destination != null &&
-                      route.status != NavigationStatus.navigating)
-                    Marker(
-                      point: destination.latLng,
-                      width: 50,
-                      height: 70,
-                      child: const DestinationMarker(),
-                    ),
-                  if (hasItineraryRoute)
-                    ..._buildItineraryMarkers()
-                  else
-                    ..._buildMultiMarkers(multiState),
-                  if (route.animatedMarkerPos != null &&
-                      route.status != NavigationStatus.navigating)
-                    Marker(
-                      point: route.animatedMarkerPos!,
-                      width: 44,
-                      height: 44,
-                      child: NavigationMarker(
-                        bearing: route.animatedMarkerBearing ?? 0,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final bool isWide = constraints.maxWidth >= 600;
+          final double sidePadding = isWide ? 24 : 16;
 
-          // Header Atas: Menggantikan SearchBar dengan kartu Multi Destinasi detail
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 12,
-            left: 16,
-            right: 16,
-            child: Row(
-              children: [
-                if (Navigator.of(context).canPop()) ...[
-                  Material(
-                    elevation: 3,
-                    shape: const CircleBorder(),
-                    color: Colors.white,
-                    child: IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back_rounded,
-                        color: Colors.black87,
-                      ),
-                      onPressed: () {
-                        _clearAllRoutes();
-                        Navigator.of(context).pop();
-                      },
-                    ),
+          return Stack(
+            children: [
+              // Peta Full-Screen
+              FlutterMap(
+                key: const ValueKey('main_osm_flutter_map'),
+                mapController: mapController,
+                options: MapOptions(
+                  initialCenter: location.position ?? _defaultCenter,
+                  initialZoom: AppConstants.defaultZoom,
+                  onMapReady: _onMapReady,
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                   ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: Material(
-                    elevation: 4,
-                    shadowColor: Colors.black26,
-                    borderRadius: BorderRadius.circular(18),
-                    color: Colors.white,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: _openMultiRoutePlanner,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
+                ),
+                children: [
+                  TileLayer(
+                    maxZoom: 19,
+                    urlTemplate: isSatellite
+                        ? AppConstants.satelliteTileUrl
+                        : AppConstants.osmTileUrl,
+                    userAgentPackageName: 'com.example.osm_flutter_map',
+                  ),
+                  if (activePolyline.isNotEmpty)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: activePolyline,
+                          strokeWidth: 8,
+                          color: Colors.black.withAlpha(20),
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF00AA13).withAlpha(24),
-                                borderRadius: BorderRadius.circular(12),
+                        Polyline(
+                          points: activePolyline,
+                          strokeWidth: 5,
+                          color: const Color(0xFF00AA13),
+                          strokeCap: StrokeCap.round,
+                          strokeJoin: StrokeJoin.round,
+                        ),
+                        if (route.status == NavigationStatus.navigating &&
+                            route.currentSegmentIndex > 0)
+                          Polyline(
+                            points: activePolyline
+                                .take(route.currentSegmentIndex)
+                                .toList(),
+                            strokeWidth: 5,
+                            color: const Color(0xFF1565C0),
+                            strokeCap: StrokeCap.round,
+                          ),
+                      ],
+                    ),
+                  MarkerLayer(
+                    markers: [
+                      if (location.position != null)
+                        Marker(
+                          point: location.position!,
+                          width: 50,
+                          height: 50,
+                          child: UserLocationMarker(
+                            heading: location.heading ?? 0,
+                          ),
+                        ),
+                      if (!hasMultiRoute &&
+                          destination != null &&
+                          route.status != NavigationStatus.navigating)
+                        Marker(
+                          point: destination.latLng,
+                          width: 50,
+                          height: 70,
+                          child: const DestinationMarker(),
+                        ),
+                      if (hasItineraryRoute)
+                        ..._buildItineraryMarkers()
+                      else
+                        ..._buildMultiMarkers(multiState),
+                      if (route.animatedMarkerPos != null &&
+                          route.status != NavigationStatus.navigating)
+                        Marker(
+                          point: route.animatedMarkerPos!,
+                          width: 44,
+                          height: 44,
+                          child: NavigationMarker(
+                            bearing: route.animatedMarkerBearing ?? 0,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+
+              // Header Atas: Responsif (Full width di mobile, maxWidth 560 di tablet/desktop)
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 12,
+                left: sidePadding,
+                right: sidePadding,
+                child: Align(
+                  alignment: isWide ? Alignment.topLeft : Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: isWide ? 560 : double.infinity,
+                    ),
+                    child: Row(
+                      children: [
+                        if (Navigator.of(context).canPop()) ...[
+                          Material(
+                            elevation: 3,
+                            shape: const CircleBorder(),
+                            color: Colors.white,
+                            child: IconButton(
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.black87,
                               ),
-                              child: const Icon(
-                                Icons.alt_route_rounded,
-                                size: 20,
-                                color: Color(0xFF00AA13),
-                              ),
+                              onPressed: () {
+                                _clearAllRoutes();
+                                Navigator.of(context).pop();
+                              },
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    hasItineraryRoute
-                                        ? 'Rute Hari Perjalanan'
-                                        : (hasMultiRoute
-                                              ? 'Rute Multi Destinasi'
-                                              : 'Atur Multi Destinasi'),
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF111827),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Material(
+                            elevation: 4,
+                            shadowColor: Colors.black26,
+                            borderRadius: BorderRadius.circular(18),
+                            color: Colors.white,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: _openMultiRoutePlanner,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF00AA13)
+                                            .withAlpha(24),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: const Icon(
+                                        Icons.alt_route_rounded,
+                                        size: 20,
+                                        color: Color(0xFF00AA13),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    hasMultiRoute
-                                        ? '$validStopCount tujuan • Tap untuk ubah / buat rute baru'
-                                        : 'Pilih titik awal & hingga 5 destinasi',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: Colors.grey.shade600,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            hasItineraryRoute
+                                                ? 'Rute Hari Perjalanan'
+                                                : (hasMultiRoute
+                                                      ? 'Rute Multi Destinasi'
+                                                      : 'Atur Multi Destinasi'),
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF111827),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            hasMultiRoute
+                                                ? '$validStopCount tujuan • Tap untuk ubah / buat rute baru'
+                                                : 'Pilih titik awal & hingga 5 destinasi',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: Colors.grey.shade600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF00AA13),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                hasMultiRoute ? 'Ubah' : 'Atur',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF00AA13),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        hasMultiRoute ? 'Ubah' : 'Atur',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                          ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              // Indikator loading saat menghitung rute
+              if (_isLoadingItineraryRoute)
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 82,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withAlpha(25),
+                            blurRadius: 8,
+                          ),
+                        ],
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF00AA13),
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Menyusun rute OpenStreetMap...',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+              // Kontrol Peta
+              Positioned(
+                right: sidePadding,
+                bottom: hasMultiRoute && !isWide
+                    ? bottomPadding + 245
+                    : bottomPadding + (isWide ? 24 : 84),
+                child: const MapControls(),
+              ),
+
+              // Kartu Ringkasan Total & Rincian Per Segmen
+              if (hasMultiRoute)
+                Positioned(
+                  left: sidePadding,
+                  right: sidePadding,
+                  bottom: bottomPadding + (isWide ? 24 : 16),
+                  child: Align(
+                    alignment: isWide
+                        ? Alignment.bottomLeft
+                        : Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: isWide ? 560 : double.infinity,
+                      ),
+                      child: _RouteSummaryBottomCard(
+                        distanceText: hasItineraryRoute
+                            ? _formatDistance(_itineraryTotalDistance)
+                            : multiState.formattedDistance,
+                        durationText: hasItineraryRoute
+                            ? _formatDuration(_itineraryTotalDuration)
+                            : multiState.formattedDuration,
+                        stopCount: validStopCount,
+                        legs: hasItineraryRoute
+                            ? _itineraryLegs
+                            : multiState.legs,
+                        onEditRoute: _openMultiRoutePlanner,
+                        onClearRoute: () => _clearAllRoutes(),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // Banner Error Lokasi
+              if (location.error != null)
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 88,
+                  left: sidePadding,
+                  right: sidePadding,
+                  child: Align(
+                    alignment: isWide ? Alignment.topLeft : Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: isWide ? 560 : double.infinity,
+                      ),
+                      child: Material(
+                        borderRadius: BorderRadius.circular(12),
+                        color: Colors.red,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.warning_rounded,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  location.error!,
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-
-          // Indikator loading saat menghitung rute dari Detail Destinasi / Hari Perjalanan
-          if (_isLoadingItineraryRoute)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 82,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withAlpha(25),
-                        blurRadius: 8,
-                      ),
-                    ],
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Color(0xFF00AA13),
-                        ),
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Menyusun rute OpenStreetMap...',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-          // Kontrol Peta
-          Positioned(
-            right: 16,
-            bottom: hasMultiRoute ? bottomPadding + 245 : bottomPadding + 84,
-            child: const MapControls(),
-          ),
-
-          // Kartu Ringkasan Total & Rincian Per Segmen (Scrollable jika > 5 baris)
-          if (hasMultiRoute)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: bottomPadding + 16,
-              child: _RouteSummaryBottomCard(
-                distanceText: hasItineraryRoute
-                    ? _formatDistance(_itineraryTotalDistance)
-                    : multiState.formattedDistance,
-                durationText: hasItineraryRoute
-                    ? _formatDuration(_itineraryTotalDuration)
-                    : multiState.formattedDuration,
-                stopCount: validStopCount,
-                legs: hasItineraryRoute ? _itineraryLegs : multiState.legs,
-                onEditRoute: _openMultiRoutePlanner,
-                onClearRoute: () => _clearAllRoutes(),
-              ),
-            ),
-
-          // Banner Error Lokasi
-          if (location.error != null)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 88,
-              left: 16,
-              right: 16,
-              child: Material(
-                borderRadius: BorderRadius.circular(12),
-                color: Colors.red,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.warning_rounded, color: Colors.white),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          location.error!,
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -848,11 +886,13 @@ class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
               Expanded(
                 child: Row(
                   children: [
-                    _MetricBadge(
-                      icon: Icons.schedule_rounded,
-                      label: 'Total Waktu',
-                      value: widget.durationText,
-                      accentColor: const Color(0xFF00AA13),
+                    Flexible(
+                      child: _MetricBadge(
+                        icon: Icons.schedule_rounded,
+                        label: 'Total Waktu',
+                        value: widget.durationText,
+                        accentColor: const Color(0xFF00AA13),
+                      ),
                     ),
                     Container(
                       width: 1,
@@ -860,11 +900,13 @@ class _RouteSummaryBottomCardState extends State<_RouteSummaryBottomCard> {
                       margin: const EdgeInsets.symmetric(horizontal: 10),
                       color: const Color(0xFFE5E7EB),
                     ),
-                    _MetricBadge(
-                      icon: Icons.straighten_rounded,
-                      label: '${widget.stopCount} Tujuan',
-                      value: widget.distanceText,
-                      accentColor: const Color(0xFF2563EB),
+                    Flexible(
+                      child: _MetricBadge(
+                        icon: Icons.straighten_rounded,
+                        label: '${widget.stopCount} Tujuan',
+                        value: widget.distanceText,
+                        accentColor: const Color(0xFF2563EB),
+                      ),
                     ),
                   ],
                 ),
@@ -1048,27 +1090,33 @@ class _MetricBadge extends StatelessWidget {
           child: Icon(icon, size: 17, color: accentColor),
         ),
         const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey.shade600,
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey.shade600,
+                ),
               ),
-            ),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: Colors.black87,
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.black87,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
