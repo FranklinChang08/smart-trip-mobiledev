@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:frontend/components/font/manrope_font.dart';
-import 'package:frontend/core/theme/app_colors.dart';
-import 'package:frontend/components/trip_plan/trip_plan_models.dart';
 import 'package:frontend/components/trip_plan/trip_location_selector.dart';
+import 'package:frontend/components/trip_plan/trip_plan_models.dart';
+import 'package:frontend/core/theme/app_colors.dart';
 
 /// Lokasi Awal & Titik Kumpul, dan Alokasi Anggaran.
 class TripStep1Form extends StatelessWidget {
@@ -65,44 +65,75 @@ class TripStep1Form extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 1. BANNER HERO ARCHIPELAGO GATEWAY
-        _buildHeroBanner(),
-        const SizedBox(height: 16),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isWide = constraints.maxWidth >= 600;
+        final double cardPadding = isWide ? 22 : 18;
 
-        // 2. NAMA RENCANA PERJALANAN
-        _buildTripNameSection(),
-        const SizedBox(height: 16),
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. BANNER HERO ARCHIPELAGO GATEWAY
+                _buildHeroBanner(isWide: isWide),
+                const SizedBox(height: 16),
 
-        // 3. LOKASI AWAL & TITIK KUMPUL (Container 1)
-        TripLocationSection(
-          selectedStartLocation: selectedLocation,
-          selectedStartLocationModel: selectedLocationModel,
-          availableLocations: availableLocations,
-          onSelectStartLocation: (loc) => onSelectLocation(loc.name),
-          onShowLocationDetail: onShowLocationDetail,
-          showEndLocation: false,
-        ),
-        const SizedBox(height: 16),
+                // 2. NAMA RENCANA PERJALANAN
+                _buildTripNameSection(cardPadding: cardPadding),
+                const SizedBox(height: 16),
 
-        // 4. PERIODE & RITME HARIAN
-        _buildPeriodSection(context),
-        const SizedBox(height: 16),
+                // 3. LOKASI AWAL & TITIK KUMPUL
+                TripLocationSection(
+                  selectedStartLocation: selectedLocation,
+                  selectedStartLocationModel: selectedLocationModel,
+                  availableLocations: availableLocations,
+                  onSelectStartLocation: (loc) => onSelectLocation(loc.name),
+                  onShowLocationDetail: onShowLocationDetail,
+                  showEndLocation: false,
+                ),
+                const SizedBox(height: 16),
 
-        // 5. ALOKASI ANGGARAN
-        _buildBudgetSection(context),
-        const SizedBox(height: 24),
-      ],
+                // 4. PERIODE & ALOKASI ANGGARAN (2 kolom di tablet/desktop, 1 kolom di mobile)
+                if (isWide)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _buildPeriodSection(
+                          context,
+                          cardPadding: cardPadding,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: _buildBudgetSection(
+                          context,
+                          cardPadding: cardPadding,
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  _buildPeriodSection(context, cardPadding: cardPadding),
+                  const SizedBox(height: 16),
+                  _buildBudgetSection(context, cardPadding: cardPadding),
+                ],
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
   /// Banner Hero Pengantar
-  Widget _buildHeroBanner() {
+  Widget _buildHeroBanner({required bool isWide}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(isWide ? 24 : 20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
@@ -138,10 +169,10 @@ class TripStep1Form extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          const ManropeFont(
+          ManropeFont(
             'Rencana Perjalanan',
             style: TextStyle(
-              fontSize: 22,
+              fontSize: isWide ? 26 : 22,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
@@ -161,10 +192,10 @@ class TripStep1Form extends StatelessWidget {
   }
 
   /// 1. Nama Rencana Perjalanan
-  Widget _buildTripNameSection() {
+  Widget _buildTripNameSection({required double cardPadding}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(cardPadding),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
@@ -204,7 +235,6 @@ class TripStep1Form extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-
           TextField(
             controller: tripNameController,
             style: const TextStyle(
@@ -244,7 +274,6 @@ class TripStep1Form extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -304,10 +333,13 @@ class TripStep1Form extends StatelessWidget {
   }
 
   /// 3. Periode & Ritme Harian
-  Widget _buildPeriodSection(BuildContext context) {
+  Widget _buildPeriodSection(
+    BuildContext context, {
+    required double cardPadding,
+  }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(cardPadding),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
@@ -449,12 +481,16 @@ class TripStep1Form extends StatelessWidget {
                             Icon(Icons.wb_sunny_outlined,
                                 size: 14, color: Color(0xFFD97706)),
                             SizedBox(width: 6),
-                            Text(
-                              'Mulai Aktivitas',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
+                            Flexible(
+                              child: Text(
+                                'Mulai Aktivitas',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                             ),
                           ],
@@ -463,12 +499,16 @@ class TripStep1Form extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              _formatTime(startTime),
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
+                            Flexible(
+                              child: Text(
+                                _formatTime(startTime),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
                             ),
                             Container(
@@ -514,12 +554,16 @@ class TripStep1Form extends StatelessWidget {
                             Icon(Icons.nightlight_round_outlined,
                                 size: 14, color: Color(0xFF4F46E5)),
                             SizedBox(width: 6),
-                            Text(
-                              'Selesai Istirahat',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
+                            Flexible(
+                              child: Text(
+                                'Selesai Istirahat',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                             ),
                           ],
@@ -528,12 +572,16 @@ class TripStep1Form extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              _formatTime(endTime),
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
+                            Flexible(
+                              child: Text(
+                                _formatTime(endTime),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
                             ),
                             Container(
@@ -563,7 +611,7 @@ class TripStep1Form extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // Pilihan Cepat Durasi (Horizontal Scrollable Chips seperti di bagian Lokasi)
+          // Pilihan Cepat Durasi
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -633,10 +681,13 @@ class TripStep1Form extends StatelessWidget {
   }
 
   /// 4. Alokasi Anggaran
-  Widget _buildBudgetSection(BuildContext context) {
+  Widget _buildBudgetSection(
+    BuildContext context, {
+    required double cardPadding,
+  }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(cardPadding),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
@@ -876,7 +927,7 @@ class TripStep1Form extends StatelessWidget {
     );
   }
 
-  /// Icon 
+  /// Icon
   Widget _buildSectionIcon(IconData icon) {
     return Container(
       width: 38,

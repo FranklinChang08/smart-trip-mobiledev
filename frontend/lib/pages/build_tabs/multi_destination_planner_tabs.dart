@@ -466,7 +466,7 @@ class _MultiDestinationPlannerPageState
 
                   const Divider(height: 1, color: Color(0xFFEEEEEE)),
 
-                  // 1 Daftar Suggestion Gabungan (Database Laravel + OpenStreetMap) — Maks 8 item
+                  // 1 Daftar Suggestion Gabungan (Database Laravel prioritas + sisa slot OSM) — Maks 8 item
                   Expanded(
                     child: Material(
                       color: Colors.white,

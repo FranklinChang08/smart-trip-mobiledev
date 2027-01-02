@@ -23,7 +23,6 @@ class GoogleAuthService {
 
       return authentication.idToken;
     } catch (e) {
-      print('Google Sign-In Error: $e');
       return null;
     }
   }

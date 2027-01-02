@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/components/font/manrope_font.dart';
-import 'package:frontend/core/theme/app_colors.dart';
-import 'package:frontend/components/trip_plan/trip_plan_models.dart';
 import 'package:frontend/components/trip_plan/trip_location_selector.dart';
+import 'package:frontend/components/trip_plan/trip_plan_models.dart';
 import 'package:frontend/components/trip_plan/trip_step1_form.dart';
 import 'package:frontend/components/trip_plan/trip_step2_form.dart';
 import 'package:frontend/components/trip_plan/trip_summary_bottom_sheet.dart';
+import 'package:frontend/core/theme/app_colors.dart';
 import 'package:frontend/pages/trip_itinerary_page.dart';
 import 'package:frontend/services/trip_plan_service.dart';
 
@@ -354,7 +354,9 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
       builder: (ctx) => PopScope(
         canPop: false,
         child: Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
             child: Column(
@@ -475,7 +477,10 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
             SizedBox(
               width: 16,
               height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
             ),
             SizedBox(width: 12),
             Expanded(
@@ -540,77 +545,87 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
           }
         },
       ),
-      body: SingleChildScrollView(
-        controller: _scrollController,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: _currentStep == 0
-            ? TripStep1Form(
-                tripNameController: _tripNameController,
-                startDate: _startDate,
-                endDate: _endDate,
-                startTime: _startTime,
-                endTime: _endTime,
-                selectedLocation: _selectedLocation,
-                selectedEndLocation: _selectedEndLocation,
-                selectedLocationModel: _selectedLocationModel,
-                selectedEndLocationModel: _selectedEndLocationModel,
-                availableLocations: _availableLocations,
-                budgetController: _budgetController,
-                onSelectDateRange: _selectDateRange,
-                onSelectDurationPreset: _selectDurationPreset,
-                onPickTime: _pickTime,
-                onSelectLocation: (loc) {
-                  setState(() {
-                    _selectedLocation = loc;
-                    _selectedLocationModel = _availableLocations.firstWhere(
-                      (l) => l.name == loc,
-                      orElse: () => _availableLocations.first,
-                    );
-                    _selectedEndLocation = loc;
-                    _selectedEndLocationModel = _selectedLocationModel;
-                  });
-                },
-                onSelectEndLocation: (loc) {
-                  setState(() {
-                    _selectedEndLocation = loc;
-                    _selectedEndLocationModel = _availableLocations.firstWhere(
-                      (l) => l.name == loc,
-                      orElse: () => _availableLocations.first,
-                    );
-                  });
-                },
-                onOpenLocationDialog: _openLocationDialog,
-                onShowLocationDetail: _showLocationDetail,
-                onSelectBudgetPreset: (preset) {
-                  setState(() => _budgetController.text = preset);
-                },
-              )
-            : TripStep2Form(
-                availableThemes: _availableThemes,
-                selectedThemes: _selectedThemes,
-                isHalalOnly: _isHalalOnly,
-                isSeafoodSpecialist: _isSeafoodSpecialist,
-                onToggleTheme: (theme) {
-                  setState(() {
-                    if (_selectedThemes.contains(theme)) {
-                      if (_selectedThemes.length > 1) {
-                        _selectedThemes.remove(theme);
-                      } else {
-                        _showWarningSnackBar(
-                          'Pilih minimal 1 minat wisata atau restoran.',
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final bool isWide = constraints.maxWidth >= 600;
+          return SingleChildScrollView(
+            controller: _scrollController,
+            padding: EdgeInsets.symmetric(
+              horizontal: isWide ? 24 : 16,
+              vertical: isWide ? 20 : 16,
+            ),
+            child: _currentStep == 0
+                ? TripStep1Form(
+                    tripNameController: _tripNameController,
+                    startDate: _startDate,
+                    endDate: _endDate,
+                    startTime: _startTime,
+                    endTime: _endTime,
+                    selectedLocation: _selectedLocation,
+                    selectedEndLocation: _selectedEndLocation,
+                    selectedLocationModel: _selectedLocationModel,
+                    selectedEndLocationModel: _selectedEndLocationModel,
+                    availableLocations: _availableLocations,
+                    budgetController: _budgetController,
+                    onSelectDateRange: _selectDateRange,
+                    onSelectDurationPreset: _selectDurationPreset,
+                    onPickTime: _pickTime,
+                    onSelectLocation: (loc) {
+                      setState(() {
+                        _selectedLocation = loc;
+                        _selectedLocationModel =
+                            _availableLocations.firstWhere(
+                          (l) => l.name == loc,
+                          orElse: () => _availableLocations.first,
                         );
-                      }
-                    } else {
-                      _selectedThemes.add(theme);
-                    }
-                  });
-                },
-                onToggleHalal: (val) => setState(() => _isHalalOnly = val),
-                onToggleSeafood: (val) =>
-                    setState(() => _isSeafoodSpecialist = val),
-                onGenerateRecommendations: _onRecommendationsClicked,
-                onSaveAsDraft: _onSaveAsDraftClicked,
-              ),
+                        _selectedEndLocation = loc;
+                        _selectedEndLocationModel = _selectedLocationModel;
+                      });
+                    },
+                    onSelectEndLocation: (loc) {
+                      setState(() {
+                        _selectedEndLocation = loc;
+                        _selectedEndLocationModel =
+                            _availableLocations.firstWhere(
+                          (l) => l.name == loc,
+                          orElse: () => _availableLocations.first,
+                        );
+                      });
+                    },
+                    onOpenLocationDialog: _openLocationDialog,
+                    onShowLocationDetail: _showLocationDetail,
+                    onSelectBudgetPreset: (preset) {
+                      setState(() => _budgetController.text = preset);
+                    },
+                  )
+                : TripStep2Form(
+                    availableThemes: _availableThemes,
+                    selectedThemes: _selectedThemes,
+                    isHalalOnly: _isHalalOnly,
+                    isSeafoodSpecialist: _isSeafoodSpecialist,
+                    onToggleTheme: (theme) {
+                      setState(() {
+                        if (_selectedThemes.contains(theme)) {
+                          if (_selectedThemes.length > 1) {
+                            _selectedThemes.remove(theme);
+                          } else {
+                            _showWarningSnackBar(
+                              'Pilih minimal 1 minat wisata atau restoran.',
+                            );
+                          }
+                        } else {
+                          _selectedThemes.add(theme);
+                        }
+                      });
+                    },
+                    onToggleHalal: (val) => setState(() => _isHalalOnly = val),
+                    onToggleSeafood: (val) =>
+                        setState(() => _isSeafoodSpecialist = val),
+                    onGenerateRecommendations: _onRecommendationsClicked,
+                    onSaveAsDraft: _onSaveAsDraftClicked,
+                  ),
+          );
+        },
       ),
       bottomNavigationBar: TripBottomActionBar(
         currentStep: _currentStep,
@@ -636,7 +651,6 @@ class _CreateTripPlanPageState extends State<CreateTripPlanPage> {
     );
   }
 }
-
 
 /// Header AppBar khusus halaman pembuatan rencana perjalanan
 class TripPlanHeader extends StatelessWidget implements PreferredSizeWidget {
@@ -739,10 +753,13 @@ class TripBottomActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isWide = MediaQuery.of(context).size.width >= 600;
+    final double sidePadding = isWide ? 24 : 16;
+
     return Container(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
+        left: sidePadding,
+        right: sidePadding,
         top: 12,
         bottom: MediaQuery.of(context).padding.bottom + 12,
       ),
@@ -756,9 +773,15 @@ class TripBottomActionBar extends StatelessWidget {
           ),
         ],
       ),
-      child: currentStep == 0
-          ? _buildStep1BottomBar()
-          : _buildStep2BottomBar(context),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: currentStep == 0
+              ? _buildStep1BottomBar()
+              : _buildStep2BottomBar(context),
+        ),
+      ),
     );
   }
 

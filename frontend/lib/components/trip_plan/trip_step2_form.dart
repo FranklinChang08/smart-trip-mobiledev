@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/components/font/manrope_font.dart';
-import 'package:frontend/core/theme/app_colors.dart';
 import 'package:frontend/components/trip_plan/trip_plan_models.dart';
+import 'package:frontend/core/theme/app_colors.dart';
 
 /// Mengisi Preferensi Perjalanan (Minat Wisata dan Kuliner)
 class TripStep2Form extends StatefulWidget {
@@ -60,26 +60,217 @@ class _TripStep2FormState extends State<TripStep2Form> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildStep2Banner(),
-        const SizedBox(height: 16),
-        _buildThemesSection(),
-        const SizedBox(height: 16),
-        _buildFoodPreferencesSection(),
-        const SizedBox(height: 16),
-        _buildActionChoiceContainer(),
-        const SizedBox(height: 24),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isWide = constraints.maxWidth >= 600;
+        final double cardPadding = isWide ? 22 : 18;
+
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildStep2Banner(isWide: isWide, cardPadding: cardPadding),
+                const SizedBox(height: 16),
+                _buildThemesSection(isWide: isWide, cardPadding: cardPadding),
+                const SizedBox(height: 16),
+                _buildFoodPreferencesSection(cardPadding: cardPadding),
+                const SizedBox(height: 16),
+                _buildActionChoiceContainer(
+                  isWide: isWide,
+                  cardPadding: cardPadding,
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
   /// Container 2: Pilihan Pembuatan Rencana (Rekomendasi AI vs Tambah Destinasi ke Draf)
-  Widget _buildActionChoiceContainer() {
+  Widget _buildActionChoiceContainer({
+    required bool isWide,
+    required double cardPadding,
+  }) {
+    final aiCard = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: borderGradientLight(),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.25),
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.auto_awesome, size: 12, color: Colors.white),
+                    SizedBox(width: 4),
+                    Text(
+                      'REKOMENDASI AI',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Langsung Dapatkan Rekomendasi Destinasi',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          const Text(
+            'AI SmartTrip akan otomatis menyusun rute wisata, restoran, dan jam kunjungan optimal berdasarkan preferensi Anda.',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textSecondary,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: widget.onGenerateRecommendations,
+              icon: const Icon(Icons.auto_awesome, size: 16),
+              label: const Text(
+                'Dapatkan Rekomendasi AI',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                elevation: 0,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final manualCard = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade700,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.edit_note_rounded,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'KUSTOM MANUAL',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Simpan Draf & Pilih Tempat Sendiri',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          const Text(
+            'Membuat draf rencana perjalanan kosong dengan titik awal & akhir yang dapat disesuaikan per hari.',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textSecondary,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: widget.onSaveAsDraft,
+              icon: const Icon(
+                Icons.note_add_outlined,
+                size: 16,
+                color: AppColors.primary,
+              ),
+              label: const Text(
+                'Tambah Destinasi ke Draf',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                side: const BorderSide(color: AppColors.primary, width: 1.2),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(cardPadding),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
@@ -136,175 +327,20 @@ class _TripStep2FormState extends State<TripStep2Form> {
             ],
           ),
           const SizedBox(height: 16),
-          // Pilihan 1: Generate Rekomendasi AI
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              gradient: borderGradientLight(),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.25),
-                width: 1.2,
-              ),
-            ),
-            child: Column(
+          if (isWide)
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.auto_awesome, size: 12, color: Colors.white),
-                          SizedBox(width: 4),
-                          Text(
-                            'REKOMENDASI AI',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Langsung Dapatkan Rekomendasi Destinasi',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                const Text(
-                  'AI SmartTrip akan otomatis menyusun rute wisata, restoran, dan jam kunjungan optimal berdasarkan preferensi Anda.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppColors.textSecondary,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: widget.onGenerateRecommendations,
-                    icon: const Icon(Icons.auto_awesome, size: 16),
-                    label: const Text(
-                      'Dapatkan Rekomendasi AI',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 0,
-                    ),
-                  ),
-                ),
+                Expanded(child: aiCard),
+                const SizedBox(width: 12),
+                Expanded(child: manualCard),
               ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Pilihan 2: Tambah Destinasi ke Draf (Manual)
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: const Color(0xFFE2E8F0),
-                width: 1.2,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade700,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.edit_note_rounded, size: 13, color: Colors.white),
-                          SizedBox(width: 4),
-                          Text(
-                            'KUSTOM MANUAL',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Simpan Draf & Pilih Tempat Sendiri',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                const Text(
-                  'Membuat draf rencana perjalanan kosong dengan titik awal & akhir yang dapat disesuaikan per hari.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppColors.textSecondary,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: widget.onSaveAsDraft,
-                    icon: const Icon(Icons.note_add_outlined, size: 16, color: AppColors.primary),
-                    label: const Text(
-                      'Tambah Destinasi ke Draf',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      side: const BorderSide(color: AppColors.primary, width: 1.2),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+            )
+          else ...[
+            aiCard,
+            const SizedBox(height: 12),
+            manualCard,
+          ],
         ],
       ),
     );
@@ -321,10 +357,13 @@ class _TripStep2FormState extends State<TripStep2Form> {
     );
   }
 
-  Widget _buildStep2Banner() {
+  Widget _buildStep2Banner({
+    required bool isWide,
+    required double cardPadding,
+  }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(cardPadding),
       decoration: BoxDecoration(
         color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(20),
@@ -348,11 +387,11 @@ class _TripStep2FormState extends State<TripStep2Form> {
                 ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Preferensi Liburan Batam',
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: isWide ? 17 : 15,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
@@ -375,13 +414,18 @@ class _TripStep2FormState extends State<TripStep2Form> {
   }
 
   // Bagian Pilihan Minat Wisata & Restoran (Tampilan inline seperti Tambah Destinasi)
-  Widget _buildThemesSection() {
+  Widget _buildThemesSection({
+    required bool isWide,
+    required double cardPadding,
+  }) {
     final filteredThemes = widget.availableThemes.where((theme) {
-      final matchesSearch = _themeSearchQuery.isEmpty ||
+      final matchesSearch =
+          _themeSearchQuery.isEmpty ||
           theme.title.toLowerCase().contains(_themeSearchQuery.toLowerCase()) ||
           theme.desc.toLowerCase().contains(_themeSearchQuery.toLowerCase());
 
-      final matchesType = _selectedTypeFilter == 'Semua' ||
+      final matchesType =
+          _selectedTypeFilter == 'Semua' ||
           (_selectedTypeFilter == 'Wisata' && theme.type == 'wisata') ||
           (_selectedTypeFilter == 'Restoran' && theme.type == 'restoran');
 
@@ -389,6 +433,7 @@ class _TripStep2FormState extends State<TripStep2Form> {
     }).toList();
 
     return _buildCard(
+      cardPadding: cardPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -402,8 +447,10 @@ class _TripStep2FormState extends State<TripStep2Form> {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3.5,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
@@ -426,19 +473,25 @@ class _TripStep2FormState extends State<TripStep2Form> {
           ),
           const SizedBox(height: 12),
 
-          // Kotak Pencarian (selalu tampil agar mudah cari jika data banyak)
+          // Kotak Pencarian
           TextField(
             controller: _themeSearchController,
-            onChanged: (val) =>
-                setState(() => _themeSearchQuery = val.trim()),
+            onChanged: (val) => setState(() => _themeSearchQuery = val.trim()),
             style: const TextStyle(
-                fontSize: 12.5, color: AppColors.textPrimary),
+              fontSize: 12.5,
+              color: AppColors.textPrimary,
+            ),
             decoration: InputDecoration(
               hintText: 'Cari kategori wisata atau restoran...',
-              hintStyle:
-                  const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-              prefixIcon: const Icon(Icons.search,
-                  size: 19, color: AppColors.primary),
+              hintStyle: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+              ),
+              prefixIcon: const Icon(
+                Icons.search,
+                size: 19,
+                color: AppColors.primary,
+              ),
               suffixIcon: _themeSearchQuery.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear, size: 17),
@@ -451,7 +504,9 @@ class _TripStep2FormState extends State<TripStep2Form> {
               filled: true,
               fillColor: const Color(0xFFF8FAFC),
               contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14, vertical: 10),
+                horizontal: 14,
+                vertical: 10,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -468,7 +523,7 @@ class _TripStep2FormState extends State<TripStep2Form> {
           ),
           const SizedBox(height: 10),
 
-          // Filter Tab: Semua / Wisata / Restoran (seperti Tambah Destinasi)
+          // Filter Tab: Semua / Wisata / Restoran
           Row(
             children: ['Semua', 'Wisata', 'Restoran'].map((tab) {
               final isTabSelected = _selectedTypeFilter == tab;
@@ -479,10 +534,12 @@ class _TripStep2FormState extends State<TripStep2Form> {
                     tab,
                     style: TextStyle(
                       fontSize: 11.5,
-                      fontWeight:
-                          isTabSelected ? FontWeight.bold : FontWeight.w500,
-                      color:
-                          isTabSelected ? Colors.white : AppColors.textPrimary,
+                      fontWeight: isTabSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                      color: isTabSelected
+                          ? Colors.white
+                          : AppColors.textPrimary,
                     ),
                   ),
                   selected: isTabSelected,
@@ -506,7 +563,7 @@ class _TripStep2FormState extends State<TripStep2Form> {
           ),
           const SizedBox(height: 10),
 
-          // Daftar Kartu Kategori Inline (Scrollable jika data banyak)
+          // Daftar Kartu Kategori Inline (2 kolom di tablet/desktop, 1 kolom di mobile)
           if (filteredThemes.isEmpty)
             Container(
               width: double.infinity,
@@ -537,107 +594,112 @@ class _TripStep2FormState extends State<TripStep2Form> {
           else
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 280),
-              child: ListView.separated(
-                shrinkWrap: true,
-                primary: false,
-                itemCount: filteredThemes.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, idx) {
-                  final theme = filteredThemes[idx];
-                  final isSelected =
-                      widget.selectedThemes.contains(theme.title);
-                  final isRestoran = theme.type == 'restoran';
-
-                  return InkWell(
-                    onTap: () => widget.onToggleTheme(theme.title),
-                    borderRadius: BorderRadius.circular(14),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppColors.primary.withValues(alpha: 0.06)
-                            : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isSelected
-                              ? AppColors.primary
-                              : const Color(0xFFE2E8F0),
-                          width: isSelected ? 1.3 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  theme.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: isSelected
-                                        ? AppColors.primary
-                                        : AppColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${isRestoran ? 'Restoran' : 'Wisata'} • ${theme.desc}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                ),
-                              ],
-                            ),
+              child: isWide
+                  ? GridView.builder(
+                      shrinkWrap: true,
+                      primary: false,
+                      itemCount: filteredThemes.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                            mainAxisExtent: 68,
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primary
-                                  : AppColors.primary.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              isSelected ? 'Dipilih' : '+ Pilih',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isSelected
-                                    ? Colors.white
-                                    : AppColors.primary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      itemBuilder: (context, idx) =>
+                          _buildThemeCard(filteredThemes[idx]),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      primary: false,
+                      itemCount: filteredThemes.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, idx) =>
+                          _buildThemeCard(filteredThemes[idx]),
                     ),
-                  );
-                },
-              ),
             ),
         ],
       ),
     );
   }
 
+  Widget _buildThemeCard(TripThemeModel theme) {
+    final isSelected = widget.selectedThemes.contains(theme.title);
+    final isRestoran = theme.type == 'restoran';
+
+    return InkWell(
+      onTap: () => widget.onToggleTheme(theme.title),
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppColors.primary.withValues(alpha: 0.06)
+              : const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected ? AppColors.primary : const Color(0xFFE2E8F0),
+            width: isSelected ? 1.3 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    theme.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${isRestoran ? 'Restoran' : 'Wisata'} • ${theme.desc}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? AppColors.primary
+                    : AppColors.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                isSelected ? 'Dipilih' : '+ Pilih',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: isSelected ? Colors.white : AppColors.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // Preferensi Kuliner (is_halal & is_seafood)
-  Widget _buildFoodPreferencesSection() {
+  Widget _buildFoodPreferencesSection({required double cardPadding}) {
     return _buildCard(
+      cardPadding: cardPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -714,11 +776,10 @@ class _TripStep2FormState extends State<TripStep2Form> {
     );
   }
 
-
-  Widget _buildCard({required Widget child}) {
+  Widget _buildCard({required Widget child, double cardPadding = 18}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(cardPadding),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),

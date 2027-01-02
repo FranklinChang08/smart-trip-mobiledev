@@ -32,7 +32,8 @@ Future<List<PlaceModel>> _fetchByType({
       queryParameters: {
         if (query.isNotEmpty) 'q': query,
         if (query.isNotEmpty) 'search': query,
-        'limit': 5,
+        // Naikkan limit agar semua data dari database ikut terambil sebelum difilter
+        'limit': 100,
       },
       cancelToken: cancelToken,
     );
@@ -60,17 +61,18 @@ Future<List<PlaceModel>> _fetchByType({
       if (element is _JsonMap) {
         final normalized = Map<String, dynamic>.of(element);
         normalized['type'] = type;
-        
+
         final place = PlaceModel.fromLaravelJson(normalized);
 
         if (place.latLng.latitude == 0 && place.latLng.longitude == 0) continue;
 
-        // Filter lokal ringan jika backend belum memfilter parameter q/search
+        // Filter lokal jika backend belum memfilter parameter q/search
         if (query.isNotEmpty) {
           final q = query.toLowerCase();
           final matches =
               place.shortName.toLowerCase().contains(q) ||
-              place.displayName.toLowerCase().contains(q);
+              place.displayName.toLowerCase().contains(q) ||
+              type.toLowerCase().contains(q);
           if (!matches) continue;
         }
 
@@ -151,7 +153,7 @@ final osmRouteSuggestionsProvider = FutureProvider.autoDispose
           queryParameters: {
             'q': trimmed,
             'format': 'json',
-            'limit': 5,
+            'limit': 8,
             'addressdetails': 1,
           },
           cancelToken: cancelToken,
@@ -178,32 +180,46 @@ final osmRouteSuggestionsProvider = FutureProvider.autoDispose
     });
 
 /// Menggabungkan hasil search SmartTrip (prioritas atas) + OpenStreetMap.
-final combinedRouteSuggestionsProvider =
-    FutureProvider.autoDispose<List<PlaceModel>>((ref) async {
-      final query = ref.watch(searchQueryProvider).trim();
+/// Maksimal 8 item: cari dulu di database, jika sisa slot (< 8) baru isi dari OSM.
+final combinedRouteSuggestionsProvider = FutureProvider.autoDispose<List<PlaceModel>>((
+  ref,
+) async {
+  const int maxTotal = 8;
+  final query = ref.watch(searchQueryProvider).trim();
 
-      if (query.length < 3) {
-        return ref.watch(laravelDestinationsProvider(query).future);
-      }
+  // 1. Cari dulu di seluruh database SmartTrip
+  final smartTripPlaces = await ref.watch(
+    laravelDestinationsProvider(query).future,
+  );
 
-      final results = await Future.wait<List<PlaceModel>>([
-        ref.watch(laravelDestinationsProvider(query).future),
-        ref.watch(osmRouteSuggestionsProvider(query).future),
-      ]);
+  final seen = <String>{};
+  final merged = <PlaceModel>[];
 
-      final smartTripPlaces = results[0];
-      final osmPlaces = results[1];
+  for (final place in smartTripPlaces) {
+    if (merged.length >= maxTotal) break;
+    final key =
+        '${place.shortName.toLowerCase()}_${place.latLng.latitude.toStringAsFixed(4)}_${place.latLng.longitude.toStringAsFixed(4)}';
+    if (seen.add(key)) {
+      merged.add(place);
+    }
+  }
 
-      final seen = <String>{};
-      final merged = <PlaceModel>[];
+  // 2. Jika sudah penuh 8 atau query terlalu pendek, langsung kembalikan
+  if (merged.length >= maxTotal || query.length < 3) {
+    return merged;
+  }
 
-      for (final place in [...smartTripPlaces, ...osmPlaces]) {
-        final key =
-            '${place.shortName.toLowerCase()}_${place.latLng.latitude.toStringAsFixed(4)}_${place.latLng.longitude.toStringAsFixed(4)}';
-        if (seen.add(key)) {
-          merged.add(place);
-        }
-      }
+  // 3. Jika masih ada sisa slot (< 8), isi sisanya dari OSM
+  final osmPlaces = await ref.watch(osmRouteSuggestionsProvider(query).future);
 
-      return merged;
-    });
+  for (final place in osmPlaces) {
+    if (merged.length >= maxTotal) break;
+    final key =
+        '${place.shortName.toLowerCase()}_${place.latLng.latitude.toStringAsFixed(4)}_${place.latLng.longitude.toStringAsFixed(4)}';
+    if (seen.add(key)) {
+      merged.add(place);
+    }
+  }
+
+  return merged;
+});

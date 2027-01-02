@@ -365,7 +365,7 @@ class _ProfileSettingsPageState extends State<ProfileSettingsPage> {
                                                   fit: BoxFit.cover,
                                                   alignment:
                                                       Alignment.topCenter,
-                                                  onError: (_, __) {},
+                                                  onError: (_, _) {},
                                                 ),
                                               ),
                                               child: _isUploadingPhoto
