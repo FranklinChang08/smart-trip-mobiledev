@@ -30,6 +30,15 @@ class AuthController extends Controller
         }
 
         $user = Auth::user();
+
+        if (!$user || !$user->isWisatawan()) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => ['Email atau kata sandi salah.'],
+            ]);
+        }
+
         $token = $user->createToken('smarttrip-token')->plainTextToken;
 
         return response()->json([
@@ -350,6 +359,14 @@ class AuthController extends Controller
                 'email_verified_at' => now(),
                 'role' => 'wisatawan',
             ]);
+        }
+
+        // Pastikan hanya akun wisatawan yang boleh login melalui aplikasi mobile
+        if (!$user->isWisatawan()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Login dengan Google gagal. Akun tidak valid atau tidak tersedia.',
+            ], 401);
         }
 
         // Buat token autentikasi Sanctum
