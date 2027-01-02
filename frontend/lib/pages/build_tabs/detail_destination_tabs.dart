@@ -1116,33 +1116,28 @@ class _DetailDestinationTabsState extends ConsumerState<DetailDestinationTabs> {
                             if (isWide &&
                                 gallery.isNotEmpty &&
                                 hasScheduleFeature)
-                              if (isWide &&
-                                  gallery.isNotEmpty &&
-                                  hasScheduleFeature)
-                                IntrinsicHeight(
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Expanded(
-                                        child: _buildGalleryCard(gallery),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      Expanded(
-                                        child: _buildScheduleCard(schedules),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              else ...[
-                                if (gallery.isNotEmpty) ...[
-                                  _buildGalleryCard(gallery),
-                                  if (hasScheduleFeature)
-                                    const SizedBox(height: 16),
-                                ],
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(child: _buildGalleryCard(gallery)),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: _buildScheduleCard(schedules),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else ...[
+                              if (gallery.isNotEmpty) ...[
+                                _buildGalleryCard(gallery),
                                 if (hasScheduleFeature)
-                                  _buildScheduleCard(schedules),
+                                  const SizedBox(height: 16),
                               ],
+                              if (hasScheduleFeature)
+                                _buildScheduleCard(schedules),
+                            ],
                             const SizedBox(height: 16),
                           ],
 

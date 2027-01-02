@@ -337,7 +337,7 @@ class _HomeTabsState extends State<HomeTabs> {
                           : ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: _destinations.length,
-                              separatorBuilder: (_, __) =>
+                              separatorBuilder: (_, _) =>
                                   const SizedBox(width: 16),
                               itemBuilder: (context, index) {
                                 final dest = _destinations[index];
@@ -603,7 +603,7 @@ class _HomeTabsState extends State<HomeTabs> {
                     image: DecorationImage(
                       image: NetworkImage(image),
                       fit: BoxFit.cover,
-                      onError: (_, __) {},
+                      onError: (_, _) {},
                     ),
                   ),
                 ),
@@ -722,7 +722,7 @@ class _HomeTabsState extends State<HomeTabs> {
                   image: DecorationImage(
                     image: NetworkImage(image),
                     fit: BoxFit.cover,
-                    onError: (_, __) {},
+                    onError: (_, _) {},
                   ),
                 ),
               ),
