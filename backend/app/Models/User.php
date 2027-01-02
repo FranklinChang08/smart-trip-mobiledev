@@ -71,6 +71,11 @@ class User extends Authenticatable
         return strtolower($this->role ?? '') === 'admin';
     }
 
+    public function isWisatawan(): bool
+    {
+        return strtolower($this->role ?? '') === 'wisatawan';
+    }
+
     public function preferensi()
     {
         return $this->hasOne(PreferensiPerjalanan::class, 'id_pengguna', 'id_pengguna');

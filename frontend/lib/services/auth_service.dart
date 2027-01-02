@@ -91,6 +91,11 @@ class AuthService {
     profilePhotoNotifier.value = null;
   }
 
+  static bool _isNonTouristRole(Map<String, dynamic>? user) {
+    final role = user?['role']?.toString().toLowerCase().trim() ?? '';
+    return role.isNotEmpty && role != 'wisatawan';
+  }
+
   static Future<bool> isLoggedIn() async {
     final token = await getToken();
     return token != null && token.isNotEmpty;
@@ -117,6 +122,14 @@ class AuthService {
       if (response.statusCode == 200) {
         final token = data['token'] as String;
         final user = data['user'] as Map<String, dynamic>?;
+        if (_isNonTouristRole(user)) {
+          await clearToken();
+          await clearUser();
+          return const AuthResult(
+            success: false,
+            errorMessage: 'Email atau kata sandi salah.',
+          );
+        }
         await saveToken(token);
         if (user != null) {
           await saveUser(user);
@@ -238,6 +251,16 @@ class AuthService {
         final user = userData is Map
             ? Map<String, dynamic>.from(userData)
             : null;
+
+        if (_isNonTouristRole(user)) {
+          await clearToken();
+          await clearUser();
+          return const AuthResult(
+            success: false,
+            errorMessage:
+                'Login dengan Google gagal. Akun tidak valid atau tidak tersedia.',
+          );
+        }
 
         await saveToken(token);
 

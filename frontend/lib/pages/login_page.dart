@@ -336,10 +336,7 @@ class _LoginPageState extends State<LoginPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          IconButton(
-            onPressed: () => Navigator.maybePop(context),
-            icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
-          ),
+          const SizedBox(width: 48, height: 48),
           Row(
             children: [
               Image.asset(
