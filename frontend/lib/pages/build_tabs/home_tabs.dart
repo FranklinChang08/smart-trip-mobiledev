@@ -609,18 +609,6 @@ class _HomeTabsState extends State<HomeTabs> {
                 ),
                 Positioned(
                   top: 10,
-                  right: 10,
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    child: const Icon(Icons.bookmark_outline, size: 20),
-                  ),
-                ),
-                Positioned(
-                  top: 10,
                   left: 10,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
